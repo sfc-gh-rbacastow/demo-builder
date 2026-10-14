@@ -12,7 +12,7 @@ CREATE OR REPLACE SEMANTIC VIEW <DB>.<SCHEMA>.<VIEW_NAME>
   TABLES (
     <alias> AS <DB>.<SCHEMA>.<TABLE> PRIMARY KEY (<PK_COL>)
       WITH SYNONYMS = ('<syn1>', '<syn2>')
-      COMMENT = '<description>',
+      comment = '<description>',
     ...
   )
 
@@ -24,7 +24,7 @@ CREATE OR REPLACE SEMANTIC VIEW <DB>.<SCHEMA>.<VIEW_NAME>
   FACTS (
     <table_alias>.<fact_name> AS <sql_expression>
       WITH SYNONYMS = ('<syn1>')
-      COMMENT = '<description>'
+      comment = '<description>'
       SAMPLE_VALUES ('<val1>', '<val2>', '<val3>'),
     ...
   )
@@ -32,7 +32,7 @@ CREATE OR REPLACE SEMANTIC VIEW <DB>.<SCHEMA>.<VIEW_NAME>
   DIMENSIONS (
     <table_alias>.<dim_name> AS <sql_expression>
       WITH SYNONYMS = ('<syn1>')
-      COMMENT = '<description>'
+      comment = '<description>'
       SAMPLE_VALUES ('<val1>', '<val2>')
       IS_ENUM,   -- optional: means sample_values are the COMPLETE set
     ...
@@ -40,20 +40,31 @@ CREATE OR REPLACE SEMANTIC VIEW <DB>.<SCHEMA>.<VIEW_NAME>
 
   METRICS (
     -- Table-scoped metrics (aggregated)
-    <table_alias>.<metric_name> AS <aggregate_expression>
-      COMMENT = '<description>',
+    <table_alias>.<metric_name> AS AGGREGATE(<AGG_FUNC>, <table_alias>.<fact_name>)
+      comment = '<description>',
     -- Derived metrics (cross-table, no table prefix)
     <derived_metric_name> AS <expression_using_other_metrics>,
     ...
   )
 
-  COMMENT = '<view description>'
+  comment = '<view description>'
 
-  AI_SQL_GENERATION '<instructions for SQL generation>'
+  ai_sql_generation = (
+    INSTRUCTIONS => '
+      TABLE USAGE GUIDE:
+      - For revenue, sales volume, customer analysis -> <FACT_TABLE> joined with dimensions
+      - For forecasting, demand planning -> <FORECAST_TABLE>
+      - For ML predictions and accuracy -> <PREDICTIONS_TABLE> and <PERF_TABLE>
+      IMPORTANT RULES:
+      - Always join fact tables to dimension tables for meaningful labels
+      - Use ROUND() for financial figures
+      - Default to current year when no time period specified
+    '
+  )
 
   AI_QUESTION_CATEGORIZATION '<instructions for question classification>'
 
-  AI_VERIFIED_QUERIES (
+  ai_verified_queries = (
     <vqr_name> AS (
       QUESTION '<natural language question>'
       VERIFIED_AT <unix_timestamp_seconds>
@@ -65,21 +76,50 @@ CREATE OR REPLACE SEMANTIC VIEW <DB>.<SCHEMA>.<VIEW_NAME>
   );
 ```
 
-### CRITICAL RULES
+### CRITICAL SYNTAX RULES
 
-1. **Clause order matters:** TABLES -> RELATIONSHIPS -> FACTS -> DIMENSIONS -> METRICS -> COMMENT -> AI_SQL_GENERATION -> AI_QUESTION_CATEGORIZATION -> AI_VERIFIED_QUERIES
-2. **Table references in TABLES block:** Use FULLY QUALIFIED names (`DB.SCHEMA.TABLE`)
-3. **Table references everywhere else:** Use SHORT alias names only (the alias defined in TABLES)
-4. **Fact/dimension names:** The name is what YOU define. The `AS` clause is the SQL expression. Names do NOT need to match column names — but for demo-builder, we ALWAYS match them to avoid confusion.
-5. **Column names convention:** `<table_alias>.<COLUMN_NAME> AS <physical_column_name>` — the name after the dot and the expression after AS should MATCH the physical column name exactly.
-6. **Commas:** Items within a block are comma-separated. Last item has NO trailing comma.
-7. **Single quotes in COMMENT/VQR:** Escape with doubled quotes: `it''s`
-8. **SAMPLE_VALUES:** Always strings, even for numbers: `SAMPLE_VALUES ('100', '200')`
-9. **IS_ENUM:** Only on dimensions. Means sample_values are the complete set.
-10. **VQR SQL:** Use physical table names (fully qualified), not semantic view aliases.
-11. **Derived metrics:** No table prefix. Can reference other metrics: `my_ratio AS table1.metric_a / NULLIF(table2.metric_b, 0)`
-12. **SYNONYMS on tables:** `WITH SYNONYMS = (...)` (note the = sign)
-13. **SYNONYMS on facts/dimensions/metrics:** `WITH SYNONYMS = (...)` (same pattern)
+1. **Clause order matters:** TABLES -> RELATIONSHIPS -> FACTS -> DIMENSIONS -> METRICS -> comment -> ai_sql_generation -> AI_QUESTION_CATEGORIZATION -> ai_verified_queries
+2. **`comment` must be lowercase:** Use `comment = '...'` — NEVER `COMMENT = '...'` (uppercase causes syntax errors).
+3. **`ai_sql_generation` uses tuple syntax:** `ai_sql_generation = (INSTRUCTIONS => '...')` — not a bare string.
+4. **`ai_verified_queries` is lowercase:** `ai_verified_queries = (...)`.
+5. **Table references in TABLES block:** Use FULLY QUALIFIED names (`DB.SCHEMA.TABLE`).
+6. **Table references everywhere else:** Use SHORT alias names only (the alias defined in TABLES).
+7. **Fact/dimension naming convention:** `<table_alias>.<COLUMN_NAME> AS <physical_column_name>` — the name after the dot and the expression after AS should MATCH the physical column name exactly for demo-builder.
+8. **`AS` clause specifies the physical column expression**, not a display name.
+9. **Commas:** Items within a block are comma-separated. Last item has NO trailing comma.
+10. **Single quotes in comment/VQR:** Escape with doubled quotes: `it''s`
+11. **SAMPLE_VALUES:** Always strings, even for numbers: `SAMPLE_VALUES ('100', '200')`
+12. **IS_ENUM:** Only on dimensions. Means sample_values are the complete set.
+13. **VQR SQL:** Use physical table names (fully qualified), not semantic view aliases.
+14. **Derived metrics:** No table prefix. Can reference other metrics: `my_ratio AS table1.metric_a / NULLIF(table2.metric_b, 0)`
+15. **SYNONYMS:** `WITH SYNONYMS = (...)` — same pattern on tables, facts, dimensions, and metrics.
+16. **Same expression name on different entities is fine** (e.g., both CUSTOMER_DIM and WAREHOUSE_DIM can have dimension `city`).
+
+### Table Alias Example
+
+```sql
+TABLES (
+  DATE_DIM AS <DB>.GOLD.DIM_DATE PRIMARY KEY (DATE_KEY),
+  CUSTOMER_DIM AS <DB>.GOLD.DIM_CUSTOMER PRIMARY KEY (CUSTOMER_KEY),
+  PRODUCT_DIM AS <DB>.GOLD.DIM_PRODUCT PRIMARY KEY (PRODUCT_KEY),
+  SALES_FACT AS <DB>.GOLD.FACT_SALES PRIMARY KEY (SALES_KEY),
+  PREDICTIONS AS <DB>.ML.DEMAND_PREDICTIONS,
+  MODEL_PERF AS <DB>.ML.MODEL_PERFORMANCE_SUMMARY
+)
+```
+
+### Metrics Examples
+
+```sql
+METRICS (
+  TOTAL_REVENUE = AGGREGATE(SUM, SALES_FACT.F_REVENUE),
+  TOTAL_CASES = AGGREGATE(SUM, SALES_FACT.F_CASES),
+  AVG_MARGIN_PCT = AGGREGATE(AVG, SALES_FACT.F_MARGIN_PCT),
+  ORDER_COUNT = AGGREGATE(COUNT, SALES_FACT.F_CASES),
+  -- Derived metric (no table prefix)
+  REVENUE_PER_CASE = AGGREGATE(SUM, SALES_FACT.F_REVENUE) / NULLIF(AGGREGATE(SUM, SALES_FACT.F_CASES), 0)
+)
+```
 
 ### Comprehensive Semantic View Checklist
 
@@ -93,49 +133,57 @@ For every demo, the semantic view MUST include:
 - [ ] **SYNONYMS** on all columns (at least 2-3 per column)
 - [ ] **SAMPLE_VALUES** on all dimension columns and key fact columns
 - [ ] **IS_ENUM** on dimensions with a fixed small set of values (e.g., care levels, status values)
-- [ ] **COMMENT** on every table, fact, dimension, and metric
+- [ ] **comment** on every table, fact, dimension, and metric (lowercase `comment`)
 - [ ] **15-25 METRICS** covering all key business measures, including derived cross-table metrics
-- [ ] **AI_SQL_GENERATION** with detailed table usage guide
+- [ ] **ai_sql_generation** with detailed table usage guide (tuple syntax)
 - [ ] **20+ VQRs** with first 4 marked ONBOARDING_QUESTION TRUE
 - [ ] **AI_QUESTION_CATEGORIZATION** with guardrails
+- [ ] **ML table dimensions** — MODEL_PERFORMANCE_SUMMARY often has BRAND/CATEGORY directly; expose them as dimensions
+
+### Facts vs Dimensions
+
+- **Facts**: Numeric columns that will be aggregated (SUM, AVG, COUNT). Revenue, quantities, costs, percentages, scores.
+- **Dimensions**: Categorical/descriptive columns for GROUP BY and filtering. Names, types, categories, dates, statuses, flags.
+
+### VQR Rules
+
+```sql
+ai_verified_queries = (
+  <VQR_NAME> AS (
+    QUESTION '<natural language question>?'
+    VERIFIED_AT <unix_timestamp_seconds>
+    VERIFIED_BY '(ANALYST = ''<user_email>'')'
+    ONBOARDING_QUESTION TRUE  -- first 4 become sample questions
+    SQL '<full SQL query using physical table names, not aliases>'
+  ),
+  ...
+)
+```
+
+- Use fully qualified physical table names (e.g., `DEMO_DB.GOLD.FACT_SALES`), not semantic view aliases
+- Include proper JOINs, GROUP BY, ORDER BY
+- Test every VQR SQL independently before including
+- Mark first 4 as `ONBOARDING_QUESTION TRUE`
+- Include 20+ VQRs covering the most common questions
 
 ### Testing Before Deploy
 
 Before running CREATE SEMANTIC VIEW:
-1. **Compile check:** Run with `only_compile=true` first to catch syntax errors
-2. **VQR validation:** Run every VQR SQL query independently to verify it returns correct results
-3. **Column verification:** Run `DESCRIBE TABLE` for every table to confirm all column names exist
+1. **Column verification:** Run `DESCRIBE TABLE` for every table to confirm all column names exist
+2. **Compile check:** Run with `only_compile=true` first to catch syntax errors
+3. **VQR validation:** Run every VQR SQL query independently to verify it returns correct results
+
+### Common Pitfalls
+
+1. **Phantom columns**: Referencing columns that don't exist in the physical table. Always verify column names with DESCRIBE TABLE first.
+2. **Missing dimensions on ML tables**: MODEL_PERFORMANCE_SUMMARY often has BRAND/CATEGORY directly — expose them as dimensions (e.g., `PERF_BRAND`, `PERF_CATEGORY`).
+3. **Wrong AS expression**: `AS` must be the physical column name/expression, not a display label.
+4. **Syntax error on comment**: Must be lowercase `comment='...'` not `COMMENT = '...'`.
+5. **Missing geographic/category columns**: Causes agent to fail on "by region" or "by brand" queries.
 
 ---
 
 ## 2. CREATE CORTEX SEARCH SERVICE (DDL)
-
-### Syntax Pattern
-
-```sql
-CREATE OR REPLACE CORTEX SEARCH SERVICE <DB>.<SCHEMA>.<SERVICE_NAME>
-  ON <search_text_column>
-  ATTRIBUTES <attr_col1>, <attr_col2>, ...
-  WAREHOUSE = <WH>
-  TARGET_LAG = '1 day'
-AS (
-  SELECT
-    <search_text_column>,
-    <attr_col1>,
-    <attr_col2>,
-    ...
-  FROM <DB>.<SCHEMA>.<SOURCE_TABLE>
-);
-```
-
-### Key Rules
-
-1. **ON column:** The main text column to search. Must be VARCHAR.
-2. **ATTRIBUTES:** Columns you can filter on in search queries. Must be in the SELECT.
-3. **Date columns:** Cast to VARCHAR in the SELECT if needed for filtering.
-4. **TARGET_LAG:** How often the index refreshes. '1 day' is fine for demos.
-5. **WAREHOUSE:** Use the same warehouse as the rest of the demo.
-6. The source table should have 10-20+ documents, each 300-800 words.
 
 ### Unstructured Data Table Pattern
 
@@ -146,15 +194,46 @@ CREATE OR REPLACE TABLE <DB>.ANALYTICS.<DOCS_TABLE> (
   REPORT_TEXT VARCHAR,        -- The searchable text (300-800 words each)
   REPORT_TYPE VARCHAR,        -- Category for filtering
   REPORT_DATE DATE,
+  CATEGORY VARCHAR,           -- Additional categorical filter
   AUTHOR VARCHAR
 );
 ```
+
+### Create Search Service
+
+```sql
+CREATE OR REPLACE CORTEX SEARCH SERVICE <DB>.ANALYTICS.<SERVICE_NAME>
+  ON REPORT_TEXT
+  ATTRIBUTES REPORT_TYPE, REPORT_DATE, CATEGORY
+  WAREHOUSE = <WH>
+  TARGET_LAG = '1 day'
+AS (
+  SELECT
+    REPORT_TITLE,
+    REPORT_TEXT,
+    REPORT_TYPE,
+    REPORT_DATE::VARCHAR AS REPORT_DATE,
+    CATEGORY,
+    AUTHOR
+  FROM <DB>.ANALYTICS.<DOCS_TABLE>
+);
+```
+
+### Key Rules
+
+1. **ON column:** The main text column to search. Must be VARCHAR.
+2. **ATTRIBUTES:** Columns you can filter on in search queries. Must be in the SELECT.
+3. **Date columns:** Cast to VARCHAR in the SELECT (`REPORT_DATE::VARCHAR AS REPORT_DATE`).
+4. **TARGET_LAG:** How often the index refreshes. '1 day' is fine for demos.
+5. **WAREHOUSE:** Use the same warehouse as the rest of the demo.
+6. The source table should have 10-20+ documents, each 300-800 words.
+7. Use `CREATE OR REPLACE` for idempotent deployments.
 
 ---
 
 ## 3. CREATE AGENT (SQL DDL with YAML Specification)
 
-### Syntax Pattern
+### Syntax Pattern (Primary — YAML Specification)
 
 ```sql
 CREATE OR REPLACE AGENT <DB>.<SCHEMA>.<AGENT_NAME>
@@ -202,40 +281,116 @@ CREATE OR REPLACE AGENT <DB>.<SCHEMA>.<AGENT_NAME>
   tool_resources:
     <AnalystToolName>:
       semantic_view: '<DB>.<SCHEMA>.<SEMANTIC_VIEW>'
+      execution_environment:
+        type: warehouse
+        warehouse: '<WH>'
     <SearchToolName>:
       search_service: '<DB>.<SCHEMA>.<SEARCH_SERVICE>'
       max_results: '5'
       title_column: 'REPORT_TITLE'
+    web_search:
+      max_results: '10'
+    code_execution:
+      artifact_repositories:
+        - 'SNOWFLAKE.SNOWPARK.PYPI_SHARED_REPOSITORY'
   $$;
+```
+
+### Alternative Syntax (Pure SQL — no YAML)
+
+Some environments may not support the YAML `FROM SPECIFICATION` syntax. In that case, use the pure SQL syntax:
+
+```sql
+CREATE OR REPLACE AGENT <DB>.ANALYTICS.<AGENT_NAME>
+  COMMENT = '<description>'
+  PROFILE = (
+    display_name = '<Display Name>',
+    avatar = 'SparklesAgentIcon',
+    color = '<brand_color>'
+  )
+  MODEL = 'claude-opus-4-8'
+  TOOLS = (
+    <AnalystToolName> = TOOL_SPEC(
+      type => 'cortex_analyst_text_to_sql',
+      description => '<what data this queries>'
+    ),
+    <SearchToolName> = TOOL_SPEC(
+      type => 'cortex_search',
+      description => '<what content this searches>'
+    ),
+    data_to_chart = TOOL_SPEC(
+      type => 'data_to_chart',
+      description => 'Generates visualizations from data'
+    ),
+    code_execution = TOOL_SPEC(
+      type => 'code_execution'
+    ),
+    web_search = TOOL_SPEC(
+      type => 'web_search'
+    )
+  )
+  TOOL_RESOURCES = (
+    <AnalystToolName> = (
+      semantic_view => '<DB>.ANALYTICS.<SEMANTIC_VIEW_NAME>',
+      execution_environment => (type => 'warehouse', warehouse => '<WH>')
+    ),
+    <SearchToolName> = (
+      search_service => '<DB>.ANALYTICS.<SEARCH_SERVICE_NAME>',
+      max_results => 5,
+      title_column => 'REPORT_TITLE'
+    ),
+    web_search = (max_results => 10),
+    code_execution = (
+      artifact_repositories => ['SNOWFLAKE.SNOWPARK.PYPI_SHARED_REPOSITORY']
+    )
+  )
+  INSTRUCTIONS = (
+    response => '<response instructions with customer context>',
+    orchestration => '<tool selection instructions>',
+    sample_questions => [
+      (question => '<Question 1>'),
+      (question => '<Question 2>'),
+      (question => '<Question 3>'),
+      (question => '<Question 4>')
+    ]
+  );
 ```
 
 ### Key Rules
 
-1. **PROFILE:** Must be a JSON string (single-quoted). Keys: display_name, avatar, color.
-2. **Specification:** YAML format inside `$$ ... $$` dollar-quoted block.
-3. **models.orchestration:** Use `auto` to let Snowflake pick the best model.
-4. **5 tools minimum:** cortex_analyst_text_to_sql, cortex_search, data_to_chart, code_execution, web_search.
-5. **tool_resources:** Keys must match tool names exactly.
-6. **semantic_view:** Fully qualified name: `DB.SCHEMA.VIEW_NAME`.
-7. **search_service:** Fully qualified name: `DB.SCHEMA.SERVICE_NAME`.
-8. **Response instructions:** Include customer-specific context — key metrics, brands, terminology. The agent should sound knowledgeable about the customer's business.
-9. **Orchestration instructions:** Tell the agent when to use each tool.
-10. **sample_questions:** 4 questions that showcase the demo's best capabilities.
-11. **No token/budget limits for demos** — remove the budget block to let the agent run freely.
+1. **PROFILE:** In YAML spec, must be a JSON string (single-quoted). In SQL syntax, uses tuple format.
+2. **models.orchestration:** Use `auto` to let Snowflake pick the best model. In SQL syntax, `MODEL = 'claude-opus-4-8'` is the recommended explicit choice.
+3. **5 tools minimum:** cortex_analyst_text_to_sql, cortex_search, data_to_chart, code_execution, web_search.
+4. **tool_resources keys must match tool names exactly.**
+5. **semantic_view / search_service:** Fully qualified names: `DB.SCHEMA.OBJECT_NAME`.
+6. **Response instructions:** Include customer-specific context — key metrics, brands, terminology. The agent should sound knowledgeable about the customer's business.
+7. **Orchestration instructions:** Tell the agent when to use each tool. Example: "Use <AnalystToolName> for all quantitative data questions. Use <SearchToolName> for market trends, competitive intelligence, and qualitative context. For questions combining data with context, use both tools. Try to include a high-quality graph or chart with each response."
+8. **sample_questions:** 4 questions that showcase the demo's best capabilities.
+9. **No token/budget limits for demos** — do not set max_tokens or query limits.
+10. **Tool naming:** Use descriptive names — `SalesAnalyst`, `MarketIntel`, `SupplyChainSearch`. Not `tool1`, `search`, `data`.
 
 ### Grants for Analyst Role
 
-After creating all agents, grant access:
+After creating all AI objects, grant access:
 
 ```sql
+-- Database and warehouse
+GRANT USAGE ON DATABASE <DB> TO ROLE <CUSTOMER>_ANALYST;
+GRANT USAGE ON WAREHOUSE <WH> TO ROLE <CUSTOMER>_ANALYST;
+
+-- Schema access
+GRANT USAGE ON SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
+GRANT USAGE ON SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;
+GRANT USAGE ON SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
+
+-- Data access
+GRANT SELECT ON ALL DYNAMIC TABLES IN SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
+GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;
+GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
+
+-- AI objects
 GRANT REFERENCES, SELECT ON SEMANTIC VIEW <DB>.ANALYTICS.<SV> TO ROLE <CUSTOMER>_ANALYST;
 GRANT USAGE ON CORTEX SEARCH SERVICE <DB>.ANALYTICS.<CSS> TO ROLE <CUSTOMER>_ANALYST;
-GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
-GRANT SELECT ON ALL DYNAMIC TABLES IN SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON DATABASE <DB> TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON WAREHOUSE <WH> TO ROLE <CUSTOMER>_ANALYST;
 ```
 
 ### Multiple Agents Pattern
@@ -261,6 +416,9 @@ When creating multiple agents over the same semantic view, differentiate them by
 | `invalid identifier '<COL>'` | Column doesn't exist in physical table | Run DESCRIBE TABLE to verify column names |
 | `Requested semantic expression ... must be one of the following types` | Used a fact name where a dimension was expected (or vice versa) | Move the column to the correct block (FACTS vs DIMENSIONS) |
 | `Multi-path relationship ... not supported` | Two relationships between same tables without USING clause | Add USING (<relationship_name>) to the metric |
+| Semantic view syntax error on `COMMENT` | Used uppercase `COMMENT =` instead of lowercase | Change to lowercase `comment = '...'` throughout |
+| `ai_sql_generation` parse error | Used bare string instead of tuple syntax | Use `ai_sql_generation = (INSTRUCTIONS => '...')` |
 | Agent spec validation error | Invalid YAML in specification | Check indentation, ensure tool names match between tools and tool_resources |
-| `Object does not exist` on search service | Search service hasn't finished building | Wait a few minutes for the initial index build |
+| `Object does not exist` on search service | Search service hasn't finished building | Wait a few minutes, then check with `DESCRIBE CORTEX SEARCH SERVICE` |
 | VQR SQL fails | Query references aliases instead of physical tables | Use fully qualified table names in VQR SQL |
+| Agent returns empty/wrong results | Semantic view missing columns or VQRs for the question type | Add missing columns/VQRs, test via Cortex Analyst directly first |

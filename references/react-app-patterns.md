@@ -2,14 +2,14 @@
 
 ## Design Philosophy
 
-**Each demo app should have a unique look and feel.** Do NOT clone the Sara Lee app layout. The Sara Lee app (`/Users/khatzopoulos/Sara Lee Frozen Bakery/slfb-demand-app`) is a TECHNICAL REFERENCE for patterns that work (SSE chatbot, tab switching without white flash, snowflake-sdk usage). But every customer demo should feel custom-built with its own design language.
+**Each demo app should have a unique look and feel.** Do NOT clone the template layout. The template in `<SKILL_DIR>/assets/app-template/` is a TECHNICAL REFERENCE for patterns that work (SSE chatbot, tab switching without white flash, snowflake-sdk usage). But every customer demo should feel custom-built with its own design language.
 
 Use cutting-edge libraries and approaches. Push the boundaries of what looks modern, sleek, and production-grade in React. Different layouts, different component libraries, different animation approaches — make it unique.
 
 ## Non-Negotiable Requirements
 
 1. **Customer logo**: Must use the ACTUAL customer's logo — NEVER reuse another customer's logo
-   - 1x large transparent PNG for the header (e.g., `atria-logo.png`)
+   - 1x large transparent PNG for the header (e.g., `<customer>-logo.png`)
    - 1x small logo for favicon (e.g., `icon.svg` or `favicon.ico`)
    - Web search for `<customer name> logo transparent PNG` to find assets
 2. **Customer branding**: Colors, fonts, and tone should match the customer
@@ -128,9 +128,9 @@ icon: "public/<customer>-logo.png"
 
 ## Chatbot Component
 
-**CRITICAL: NEVER rewrite the chatbot from scratch.** Always copy Sara Lee's `chat-sidebar.tsx` (`/Users/khatzopoulos/Sara Lee Frozen Bakery/slfb-demand-app/components/chat-sidebar.tsx`) and customize only the branding. The SSE event format from Cortex Agent is specific — rewriting the parser from scratch WILL break streaming, tables, charts, and thinking blocks.
+**CRITICAL: NEVER rewrite the chatbot from scratch.** Always copy the template's `chat-sidebar.tsx` (`<SKILL_DIR>/assets/app-template/components/chat-sidebar.tsx`) and customize only the branding. The SSE event format from Cortex Agent is specific — rewriting the parser from scratch WILL break streaming, tables, charts, and thinking blocks. If the template directory is not yet populated (see its README), tell the user before building the chatbot.
 
-`chat-sidebar.tsx` from the Sara Lee app is a TECHNICAL REFERENCE. It provides:
+The template `chat-sidebar.tsx` is a TECHNICAL REFERENCE. It provides:
 - **SSE streaming** via fetch to `/api/agent`
 - **Thought process** — collapsible "Agent reasoning" panel
 - **Typewriter effect** — character-by-character text rendering with pulsing cursor
@@ -234,12 +234,12 @@ export default {
 
 **ALWAYS deploy immediately after a successful build.** Do not wait for the user to ask — once `npm run build` passes, run `snow app deploy` right away. The demo is not done until it's deployed and accessible.
 
-**CRITICAL: Use the correct Snow CLI version and path.**
+**CRITICAL: Use a known-good Snow CLI version.**
 
-The Snow CLI at `/opt/miniconda3/bin/snow` (v3.27.0) is the proven version. Do NOT use a different `snow` binary that might be on PATH — other versions cause deploy bugs. Always use the absolute path:
+Snow CLI v3.27.0 is the proven version for `snow app deploy`. Check with `snow --version`; if multiple `snow` binaries exist, run `which -a snow` and use the absolute path of the v3.27.0 install:
 
 ```bash
-cd "<project_folder>/<app_folder>" && /opt/miniconda3/bin/snow app deploy --connection <active_connection>
+cd "<project_folder>/<app_folder>" && snow app deploy --connection <active_connection>
 ```
 
 **Do NOT try workarounds if deploy fails.** The deploy command (`snow app deploy`) is the only way to get the React app into Snowflake App Runtime. If it fails, debug the actual error — don't try alternative deployment methods, Docker hacks, or manual SPCS service creation. Common fixes are below.
@@ -247,7 +247,7 @@ cd "<project_folder>/<app_folder>" && /opt/miniconda3/bin/snow app deploy --conn
 The app deploys to: `https://<hash>-<account>.snowflakecomputing.app`
 
 ### Common deploy issues
-- **Wrong Snow CLI version**: Always use `/opt/miniconda3/bin/snow` (v3.27.0). Run `/opt/miniconda3/bin/snow --version` to confirm. Other versions on PATH may have bugs.
+- **Wrong Snow CLI version**: Confirm v3.27.0 with `snow --version`. Other versions on PATH may have bugs; use `which -a snow` to find the right one.
 - `npm ci` fails: Check Node.js version compatibility
 - Build fails: Check for TypeScript errors
 - App loads but data is empty: Check database/warehouse references in API routes

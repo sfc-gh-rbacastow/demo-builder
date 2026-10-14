@@ -1,0 +1,25 @@
+skill_name: "demo-builder"
+skill_type: "internal"
+promotion_stage: "draft"     # move to "review" with 1+ tester -> publishes to Skills Catalog
+version: "1.0.0"
+authors:
+  - "sfc-gh-rbacastow"
+submitter: "Ryan Bacastow"
+
+validation:
+  testers:
+    count: 0
+    names: []
+
+customer_impact:
+  customers:
+    count: 0
+    names: []
+
+evidence_links: []
+
+notes: |
+  Parent skill with child skills: research-company, build-ai-layer, build-demo-app.
+  Two entry paths: build from scratch (synthetic data) or bring your own gold-layer databases.
+  assets/app-template/ is a placeholder until a sanitized React template is committed.
+  Confirm co-authors (React template and architecture patterns originated with sfc-gh-khatzopoulos) before review.
