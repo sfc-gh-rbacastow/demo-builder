@@ -1,116 +1,79 @@
 ---
 name: demo-builder
-description: "Build end-to-end Snowflake demo environments for SE customer engagements. Generates realistic synthetic data, transformations (DTs), semantic views, Cortex Search, Cortex Agent, and a branded React app deployed to Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo."
+description: "Build end-to-end Snowflake demo environments for SE customer engagements, either from scratch (company research, synthetic data, DT transformations, governance) or on top of existing customer databases (bring your own data). Produces semantic views, Cortex Search, Cortex Agents, and a branded React app on Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, building a demo on existing databases, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo, demo on my database, bring your own data demo."
 ---
 
 # Demo Builder
 
-Build production-quality Snowflake demo environments for SE customer engagements. Produces: synthetic data (RAW → SILVER → GOLD via DTs), masking policies, semantic view, Cortex Search, Cortex Agent, branded React app on App Runtime, and architecture diagrams.
+Build production-quality Snowflake demo environments for SE customer engagements. Scratch path: synthetic data (RAW → SILVER → GOLD via DTs), masking policies, semantic view, Cortex Search, Cortex Agents, a branded React app, and architecture diagrams. BYO path: the same AI layer and app built on the user's existing gold-layer databases.
 
-## Setup
+## When to Use
 
-Load references on-demand as each phase begins (not all at once):
-- `references/data-generation.md` — Phase 2
-- `references/data-testing.md` — Phase 2.4 and Phase 3.4 (CRITICAL)
-- `references/governance-patterns.md` — Phase 3
-- `references/react-app-patterns.md` — Phase 6
-- `references/architecture-html.md` — Phase 7
+- SE needs a realistic, branded demo environment for a named customer or prospect
+- User has existing Snowflake database(s) and wants a semantic view, agents, and app built on them
+- User wants a reproducible setup/teardown runbook for a demo
 
-- `references/ai-layer.md` — Phase 5 (Semantic View DDL, Cortex Search, Cortex Agent)
+Not for: a standalone semantic view or agent on production data with no demo context (use the bundled semantic-view / cortex-agent skills).
+
+## Skill Structure
+
+This parent skill runs Step 0 and Phases 1-4, then hands off to child skills. Load each child and reference only when its phase begins.
+
+| Component | Covers | Load when |
+|---|---|---|
+| `research-company/SKILL.md` | Company profile, personas, pain points | Optional, Step 0.3 |
+| `references/data-generation.md` | Synthetic data patterns, sizing | Phase 2 |
+| `references/data-testing.md` | Data quality test checklist | Steps 2.4 and 3.4 (CRITICAL) |
+| `references/governance-patterns.md` | Masking policies, roles | Phase 3 |
+| `references/ml-patterns.md` | Feature Store, Model Registry, predictions | Phase 4 |
+| `build-ai-layer/SKILL.md` | Semantic view, Cortex Search, agents | Phase 5 |
+| `build-demo-app/SKILL.md` | React app and architecture diagrams | Phases 6-7 |
+| `references/sql-runbook.md` | Setup/teardown runbook templates | Throughout; write at the end |
 
 ## SQL Runbook
 
-**Throughout the entire workflow, maintain a running log of every SQL statement executed.** After all phases complete (or when the user stops), write two files:
-
-1. **`{customer}_demo_setup.sql`** — Every CREATE, INSERT, CALL statement in execution order, with section headers. Safe to re-run from scratch.
-2. **`{customer}_demo_teardown.sql`** — DROP statements in reverse dependency order (agents first, then semantic views, then search services, then database). Uncommented and ready to run.
-
-Structure the setup runbook with clear section headers:
-```sql
--- =============================================
--- {customer_name} Demo Environment Setup
--- Generated: {date}
--- Skill: demo-builder
--- =============================================
-
--- ── Phase 2: Data Environment ─────────────────
--- ── 2.1 Database & Schemas
--- ── 2.2 Tables (DDL)
--- ── 2.3 Dimension Data (INSERT)
--- ── 2.4 Fact Data (INSERT)
-
--- ── Phase 3: Transformation + Governance ──────
--- ── 3.1 Dynamic Tables
--- ── 3.2 Masking Policies
--- ── 3.3 Analyst Role & Grants
-
--- ── Phase 5: Semantic View + Search + Agents ──
--- ── 5.1 Semantic View
--- ── 5.2 Search Service
--- ── 5.3 Agents
-```
-
-Include every executed statement verbatim — CREATE, INSERT, CALL — with comments noting what each block does.
-
-Structure the teardown script in reverse dependency order:
-```sql
--- =============================================
--- {customer_name} Demo Environment Teardown
--- Generated: {date}
--- WARNING: This will permanently delete all demo data!
--- =============================================
-
--- Agents
-DROP AGENT IF EXISTS {db}.{schema}.{company}_AGENT;
-DROP AGENT IF EXISTS {db}.{schema}.{company}_{role}_AGENT;
-
--- Search Service
-DROP CORTEX SEARCH SERVICE IF EXISTS {db}.{schema}.{search_service};
-
--- Semantic View
-DROP SEMANTIC VIEW IF EXISTS {db}.{schema}.{semantic_view};
-
--- Database (removes all schemas, tables, DTs, policies)
-DROP DATABASE IF EXISTS {db};
-
--- Warehouse (if created by the demo)
-DROP WAREHOUSE IF EXISTS {wh};
-
--- Role (if created by the demo)
-DROP ROLE IF EXISTS {customer}_ANALYST;
-```
+**Throughout the entire workflow (including child skills), log every SQL statement executed.** At the end, write `{customer}_demo_setup.sql` and `{customer}_demo_teardown.sql` using the templates in `references/sql-runbook.md`. On the BYO path, the teardown must never drop the user's existing databases.
 
 ## Inputs
 
-Collect or infer these during Phase 1. Prompt only for missing required values.
+Collect or infer these during Step 0 and Phase 1. Prompt only for missing required values.
 
 | Input | Required | Default | Description |
 |---|---|---|---|
 | Company / customer name | Yes | -- | Target company for the demo |
-| data_size | No | `medium` | Controls row volume. `small` = quick iteration (~5K fact rows), `medium` = demo-ready (~50K-200K fact rows), `large` = stress-test scale (~500K+ fact rows). Also accepts a raw number to use as the fact-table row target directly. |
+| source_databases | No | -- | Existing database name(s) to build on. If provided, all tables are treated as gold-layer data and the workflow skips to Phase 5. |
+| data_size | No | `medium` | Controls row volume (scratch path only). `small` = quick iteration (~5K fact rows), `medium` = demo-ready (~50K-200K fact rows), `large` = stress-test scale (~500K+ fact rows). Also accepts a raw number to use as the fact-table row target directly. |
 
 ## Workflow Overview
 
 ```
-Phase 1: Discovery
+Step 0: Entry Point
+  Step 0.1  -> Choose: bring your own data or build from scratch
+  Step 0.2  -> [BYO] Introspect databases, identify domain + personas + outcomes
+  Step 0.3  -> [Scratch] Get company name, optionally run research-company
+  STOP      -> Starting point confirmed
+             -> BYO skips to Phase 5
+             -> Scratch continues to Phase 1
+
+Phase 1: Discovery (scratch path only)
   Step 1.1  -> Locate source materials
   Step 1.2  -> Analyze documents
   Step 1.2b -> Disambiguate data domain (if multi-domain company)
   Step 1.3  -> Validate use case
   STOP      -> Discovery summary approved
 
-Phase 2: Data Generation
+Phase 2: Data Generation (scratch path only)
   Step 2.1  -> Create database and schemas
   Step 2.2  -> Design RAW tables
   Step 2.3  -> Generate data (with coherence checks + configurable sizing)
   Step 2.4  -> Test RAW data quality (including agent-readiness check)
   STOP      -> Data quality validated
 
-Phase 3: Transformation + Governance (unchanged)
+Phase 3: Transformation + Governance (scratch path only)
 
-Phase 4: ML (optional, unchanged)
+Phase 4: ML (optional, scratch path only)
 
-Phase 5: Semantic View + Search + Agents
+Phase 5: Semantic View + Search + Agents      [build-ai-layer]
   Step 5.1a -> Propose semantic view design
   STOP      -> Semantic view proposal approved
   Step 5.1b -> Create semantic view
@@ -119,14 +82,110 @@ Phase 5: Semantic View + Search + Agents
   STOP      -> Agent proposals approved
   Step 5.3b -> Create agents + test
 
-Phase 6: React App (unchanged)
+Phase 6: React App                            [build-demo-app]
 
-Phase 7: Architecture Diagrams (unchanged)
+Phase 7: Architecture Diagrams                [build-demo-app]
 ```
 
 ---
 
+## Step 0: Entry Point
+
+**Goal:** Determine whether the user has existing Snowflake databases to build on, or wants to generate everything from scratch.
+
+### Step 0.1: Choose path
+
+Use `ask_user_question` to present two options:
+
+- **"Bring your own data"** — "I have existing Snowflake database(s) I want to build a semantic view and agents on."
+- **"Build from scratch"** — "I want to generate a demo environment for a company from the ground up."
+
+If the user's initial message already implies one path (e.g., they named a company → scratch, they named a database → BYO), skip the question and proceed with that path.
+
+### Step 0.2: Bring-your-own path
+
+If the user chose BYO:
+
+1. **Collect database name(s)** — ask for one or more database names. Just databases, not schemas.
+
+2. **Introspect each database:**
+
+   **Inventory and structure:**
+   ```sql
+   SHOW SCHEMAS IN DATABASE <DB>;
+   SHOW TABLES IN DATABASE <DB>;
+   SHOW VIEWS IN DATABASE <DB>;
+   SHOW SEMANTIC VIEWS IN DATABASE <DB>;
+   ```
+
+   **Primary keys and foreign keys** — run these for each schema to discover the relationship graph:
+   ```sql
+   SHOW PRIMARY KEYS IN DATABASE <DB>;
+   SHOW IMPORTED KEYS IN DATABASE <DB>;
+   ```
+   This gives you the full PK/FK graph across all tables. Use it to map which tables reference which, and identify fact tables (many FKs) vs. dimension tables (referenced by many FKs) vs. junction/bridge tables (composite PK with 2+ FKs and few other columns).
+
+   **Sample data** — for 3-5 representative tables across schemas:
+   ```sql
+   DESCRIBE TABLE <DB>.<SCHEMA>.<TABLE>;
+   SELECT * FROM <DB>.<SCHEMA>.<TABLE> LIMIT 10;
+   ```
+
+   **Existing semantic views** — if `SHOW SEMANTIC VIEWS` returned results, describe each to extract curated metadata:
+   ```sql
+   DESCRIBE SEMANTIC VIEW <DB>.<SCHEMA>.<SV_NAME>;
+   ```
+   Extract column descriptions, defined relationships, metrics, and dimensions. This is reusable context — if a semantic view already describes a table well, reuse its definitions rather than rebuilding from scratch in Phase 5.
+
+3. **Classify tables:**
+   Using the PK/FK graph and column metadata, classify each table:
+   - **Dimension / lookup** — single PK, referenced by other tables via FK, has name/label columns, relatively low row count
+   - **Fact / event** — has multiple FK columns pointing to dimensions, date/timestamp columns, numeric measure columns, high row count
+   - **Junction / bridge** — composite PK made of 2+ FKs, few non-FK columns (represents many-to-many relationships)
+   - **Aggregate / summary** — pre-computed rollups (period-level aggregates, running totals)
+
+   This classification directly informs Phase 5: dimensions become semantic view entities, facts become the metric source, and FK relationships become semantic view joins.
+
+4. **Analyze what the data represents:**
+   - Identify the business domain (finance, healthcare, retail, supply chain, etc.)
+   - Identify the key entities and how they relate (using the FK graph)
+   - Identify the likely personas who own or consume this data (analyst, ops manager, portfolio manager, executive, etc.)
+   - Note the high-value questions this data could answer
+   - Summarize any existing semantic view coverage and what gaps remain
+
+5. **Confirm findings with the user** via `ask_user_question`:
+   - Present the inferred domain, table classification (fact/dim/junction), and entity-relationship summary
+   - Present the inferred personas
+   - Ask: "Who is the demo audience? What role(s) will be using this?"
+   - Ask: "What outcomes or questions are most important for your demo?"
+
+6. **Set session context** for downstream phases:
+   - Customer/company name (derived from database name or user input)
+   - Business domain
+   - Table classification map (which tables are facts, dims, junctions)
+   - FK relationship graph (which tables join to which, on what keys)
+   - Existing semantic view metadata (if any)
+   - Target personas and their priorities
+   - Key questions/outcomes the demo should answer
+   - All discovered tables are treated as **gold-layer data** — no RAW/SILVER creation
+
+7. **Skip to Phase 5** — load `build-ai-layer/SKILL.md` and pass it this context. The table classification, FK graph, persona context, and any existing semantic view metadata gathered here directly shape the semantic view design, agent system prompts, VQRs, and sample questions.
+
+### Step 0.3: Build-from-scratch path
+
+If the user chose scratch:
+
+1. Ask for the **company name** (if not already provided)
+2. Suggest running the `research-company` child skill (`research-company/SKILL.md`) first to gather context on the company, its business units and personas, pain points, and Snowflake fit. This is optional but recommended — the research output directly informs Phase 1 discovery.
+3. Proceed to **Phase 1** as normal.
+
+**MANDATORY STOPPING POINT**: Present the chosen path and gathered context. Get user confirmation before proceeding to the next phase.
+
+---
+
 ## Phase 1: Discovery & Use Case Definition
+
+*Scratch path only — skipped for BYO.*
 
 **Goal:** Understand the customer, their data landscape, and define the demo use case.
 
@@ -206,6 +265,33 @@ For each source system identified in Phase 1, design tables that mirror what the
 - Real vendor/supplier names
 - Realistic pricing, volumes, geographic distribution
 - Industry-specific data patterns (seasonality, cycles)
+
+**Always declare PRIMARY KEY and FOREIGN KEY constraints** on every table. Snowflake doesn't enforce them, but they serve as metadata that `SHOW PRIMARY KEYS` / `SHOW IMPORTED KEYS` can surface. This enables:
+- The BYO path's introspection to work identically on scratch-built data
+- Semantic view creation tools (FastGen) to auto-discover joins
+- The ontology-stack-builder skill to map relationships automatically
+
+Example:
+```sql
+CREATE TABLE RAW.NETSUITE_CUSTOMERS (
+    CUSTOMER_ID INT PRIMARY KEY,
+    CUSTOMER_NAME VARCHAR,
+    REGION_ID INT REFERENCES RAW.DIM_REGIONS(REGION_ID),
+    SEGMENT VARCHAR,
+    CREATED_DATE DATE
+);
+
+CREATE TABLE RAW.SALESFORCE_OPPORTUNITIES (
+    OPPORTUNITY_ID INT PRIMARY KEY,
+    CUSTOMER_ID INT REFERENCES RAW.NETSUITE_CUSTOMERS(CUSTOMER_ID),
+    PRODUCT_ID INT REFERENCES RAW.DIM_PRODUCTS(PRODUCT_ID),
+    AMOUNT NUMBER(12,2),
+    CLOSE_DATE DATE,
+    STAGE VARCHAR
+);
+```
+
+Create dimension tables first (they have no FKs), then fact tables (which reference dimensions). This ensures FK references resolve at creation time.
 
 ### Step 2.3: Generate data
 
@@ -326,249 +412,80 @@ Verify:
 
 Do NOT proceed to Phase 5 until GOLD data is validated.
 
+
 ---
 
 ## Phase 4: ML (Optional)
 
-**Goal:** Build ML pipeline with model registry and feature store. Only if explicitly requested or the use case demands it (e.g., demand forecasting, churn prediction).
+*Scratch path only.*
 
-This phase uses Snowflake MLOps: Feature Store, Model Registry, and custom models (XGBoost, etc.). Do NOT use generic FORECAST() — use real ML with model registry for demo credibility.
+**Goal:** Add a real ML pipeline (Feature Store, Model Registry, XGBoost or similar) when the use case needs prediction, such as demand forecasting or churn. Do NOT use generic `FORECAST()`. A registered model is what makes the demo credible.
 
-Key tables to produce:
-- `ML.TRAINING_DATA` — feature-engineered training set
-- `ML.DEMAND_PREDICTIONS` (or similar) — model output with predictions + confidence intervals
-- `ML.MODEL_PERFORMANCE_SUMMARY` — accuracy metrics (MAPE, MAE, correlation) by segment
-- `ML.FEATURE_IMPORTANCE` — SHAP or feature importance scores
+**MANDATORY STOPPING POINT**: Only proceed if the user explicitly requests ML.
 
-**MANDATORY STOPPING POINT**: Only proceed if user explicitly requests ML.
+**Load** `references/ml-patterns.md`. It holds the SQL and stored procedure templates for each step.
 
----
+1. **Feature engineering** (Section 1): `ML.TRAINING_DATA` from GOLD with target, lag features (7/30/90d), rolling aggregates, categorical and time features, a `SPLIT_FLAG` (last 90 days = TEST), and key columns for joining back to GOLD.
+2. **Train** (Section 2): `ML.TRAIN_MODEL()` stored procedure using Snowpark ML `XGBRegressor`/`XGBClassifier` on TRAIN only, registered with `Registry.log_model()`.
+3. **Predict** (Section 3): `ML.<DOMAIN>_PREDICTIONS` via `MODEL!PREDICT()` on TEST only. Include actuals, predictions, error metrics, confidence intervals, and dimension columns so the semantic view can slice them.
+4. **Summarize** (Sections 4-5): `ML.MODEL_PERFORMANCE_SUMMARY` (MAPE, MAE, correlation, R²) and `ML.FEATURE_IMPORTANCE` (SHAP preferred).
+5. **Test** (Section 6): predictions vary, MAPE is 5-20%, correlation > 0.80, no leakage, ML tables join to GOLD dimensions, and 3-5 ML questions return meaningful results.
 
-## Phase 5: Semantic View + Search Service + Agent
-
-**Goal:** Create comprehensive semantic view, Cortex Search service, and Cortex Agent.
-
-**Load** `references/ai-layer.md` for comprehensive DDL patterns covering semantic views, Cortex Search, and Cortex Agents. This reference contains the complete, up-to-date syntax derived from official Snowflake documentation.
-
-### Step 5.1a: Propose semantic view design
-
-**Goal:** Present a concrete semantic view proposal based on what insights the generated data can deliver, and get user buy-in before building it.
-
-**Actions:**
-
-1. Analyze the GOLD tables: scan column names, data types, row counts, and value distributions
-2. Identify the **top 10-15 business questions** the data can answer well (e.g., "Revenue by region over time", "Top customers by lifetime value", "Product mix analysis")
-3. Map these to a proposed semantic view structure:
-   - Which tables become entities
-   - Which columns become dimensions vs. facts
-   - Which metrics to define (with aggregation logic)
-   - Which relationships to declare
-   - 4-6 sample VQRs that demonstrate the view's power
-
-**Present to user:**
-
-> **Proposed Semantic View: `{CUSTOMER}_ANALYTICS_SV`**
->
-> Based on the data, this semantic view would enable questions like:
-> - "{question 1}" — uses {table1} joined to {table2}
-> - "{question 2}" — aggregates {metric} by {dimension}
-> - ...
->
-> **Entities:** {list with brief purpose}
-> **Key metrics:** {list of 8-12 metrics}
-> **Key dimensions:** {list of important dimensions}
-> **Relationships:** {list of joins}
->
-> Does this look right, or would you like to adjust the focus?
-
-**MANDATORY STOPPING POINT**: Wait for the user to accept, modify, or redirect.
-
-### Step 5.1b: Create semantic view
-
-After approval, build the semantic view using the DDL patterns in `references/ai-layer.md`. Follow the existing checklist (all tables, all columns, synonyms, sample values, 20+ VQRs, etc.) but **scoped to the approved proposal**.
-
-Use `SYSTEM$CREATE_SEMANTIC_VIEW_FROM_YAML` if the DDL syntax fails (known workaround from sample-org-generator learnings). Always compile-check first with `only_compile=true`.
-
-Test with 2-3 VQRs via `call_cortex_analyst` before declaring success.
-
-### Step 5.2: Create unstructured data + Search Service
-
-Create unstructured content relevant to the specific use case. Match it to the demo narrative:
-- **Senior living/healthcare**: Operations summaries, care quality reviews, competitive market reports, compliance updates
-- **Customer 360**: Account manager notes, support ticket summaries, customer feedback
-- **Financial**: Analyst commentary, earnings call highlights, risk assessments
-- **Supply chain**: Vendor performance reviews, supply disruption alerts, warehouse audits
-- **General**: A `NOTES` or `COMMENTS` text column in an existing table also counts
-
-10-20 documents minimum, 300-800 words each, with specific numbers and actionable insights.
-
-### Step 5.3a: Propose agents
-
-**Goal:** Propose at least 2 Cortex Agents scoped to different audiences, and let the user confirm or adjust before creating.
-
-**Actions:**
-
-1. **General Analytics Agent** (always proposed):
-   - Wired to the full semantic view
-   - Broad system prompt: "You are an analytics assistant for {company_name}. You help business users explore {domain} data..."
-   - 4 sample questions spanning different areas of the data
-   - Audience: any business user or executive
-
-2. **Role-Scoped Agent** (always proposed, at least 1):
-   - Wired to the same semantic view but with a **narrower system prompt** focused on a specific job role identified during Discovery (Step 1.2b)
-   - Examples:
-     - **Portfolio Manager Agent** (fintech): Focuses on portfolio performance, client allocations, benchmark comparisons
-     - **Store Operations Agent** (retail): Focuses on store-level KPIs, inventory, staffing
-     - **Clinical Operations Agent** (healthcare): Focuses on patient throughput, LOS, provider utilization
-   - 4 sample questions specific to that role's daily concerns
-   - Audience: the specific job role
-
-3. Optionally propose additional role-scoped agents if the data supports it.
-
-**Present to user:**
-
-> **Proposed Agents:**
->
-> 1. **{Company} Analytics Agent** (general)
->    - Audience: Any business user
->    - Sample questions:
->      - "{q1}"
->      - "{q2}"
->      - "{q3}"
->      - "{q4}"
->
-> 2. **{Company} {Role} Agent** (role-scoped)
->    - Audience: {job role}
->    - Focus: {specific domain focus}
->    - Sample questions:
->      - "{q1}"
->      - "{q2}"
->      - "{q3}"
->      - "{q4}"
->
-> Would you like to proceed with these, adjust the focus, or add another agent?
-
-**MANDATORY STOPPING POINT**: Wait for user confirmation.
-
-### Step 5.3b: Create agents
-
-After approval, create each agent using the DDL pattern from `references/ai-layer.md`.
-
-For each agent:
-1. Use `CREATE OR REPLACE AGENT` with the YAML specification pattern
-2. Wire `cortex_analyst_text_to_sql` to the semantic view
-3. Wire `cortex_search` to the search service (if created)
-4. Include `data_to_chart`, `code_execution`, and `web_search` tools
-5. **Include the approved sample questions** in the `sample_questions` block
-6. Differentiate agents by:
-   - **System prompt:** General agent is broad; role-scoped agent has domain-specific instructions, terminology, and guardrails
-   - **Agent name:** `{DB}.{SCHEMA}.{COMPANY}_AGENT` (general) vs `{DB}.{SCHEMA}.{COMPANY}_{ROLE}_AGENT` (scoped)
-   - **PROFILE color:** Use different brand colors for visual distinction in CoWork
-
-Test each agent with 2-3 of its sample questions. Report results.
+Do NOT proceed to Phase 5 until ML output is validated.
 
 ---
 
-## Phase 6: React App
+## Phase 5: Semantic View + Search + Agents
 
-**Goal:** Deploy a branded React app to Snowflake App Runtime.
+**Load and follow** `build-ai-layer/SKILL.md`. Pass it the session context: database(s), table classification, FK graph, existing semantic view metadata, personas, target outcomes, customer name, and warehouse.
 
-**Load** `references/react-app-patterns.md`.
+## Phases 6-7: React App + Architecture Diagrams
 
-### Step 6.1: Scaffold from template
-
-Copy the template app from `/Users/khatzopoulos/Sara Lee Frozen Bakery/slfb-demand-app` to the customer's project folder. This template includes:
-- Next.js 16 + React 19 + Tailwind v4 + shadcn/ui + Recharts + Vega-Lite
-- SSE streaming chatbot with thought process, typewriter, chart rendering, chat history
-- Tab-based SPA architecture
-- Light/dark theme toggle
-- Snowflake SDK connection helper
-- app.yml for App Runtime deployment
-
-### Step 6.2: Brand the app
-
-Using web search, find:
-- Customer's primary brand colors (typically 2-3 colors)
-- Customer's logo (transparent PNG preferred)
-- Download logo and save to `public/`
-
-Update:
-- `app/globals.css` — brand CSS variables (--brand-primary, --brand-nav-bg, --brand-gold)
-- `lib/constants.ts` — APP_TITLE, LOGO_SRC, CHART_COLORS
-- `public/` — logo file, favicon
-- `app/layout.tsx` — metadata (title, description)
-
-### Step 6.3: Customize tabs
-
-2-4 tabs relevant to the use case. Common patterns:
-- Dashboard (overview KPIs + charts)
-- Forecast / Predictions (if ML)
-- What-If Analysis (scenario simulation)
-- Model Performance (if ML)
-- Inventory / Supply Chain (if applicable)
-- Customer Analytics (if customer-focused)
-
-Each tab has a corresponding API route and tab component.
-
-### Step 6.4: Update API routes
-
-- `/api/agent/route.ts` — Update agent name, database references
-- `/api/dashboard/route.ts` — Update SQL queries for customer's GOLD tables
-- Other routes — Update table/column references
-
-### Step 6.5: Deploy
-
-```bash
-cd "<project_folder>/<app_folder>" && snow app deploy --connection <active_connection>
-```
-
-Use whatever Snowflake connection is currently active. Verify the app loads at the returned URL.
-
-**MANDATORY STOPPING POINT**: Verify app loads and chatbot works.
+**Load and follow** `build-demo-app/SKILL.md` once agents are created and tested.
 
 ---
 
-## Phase 7: Architecture Diagrams
+## Troubleshooting
 
-**Goal:** Generate current-state and future-state HTML architecture diagrams.
+Semantic view, agent, search, and app failures are covered in the child skills. Phase 3 failures:
 
-**Load** `references/architecture-html.md`.
-
-Create two self-contained HTML files:
-1. `current-state-architecture.html` — Shows customer's current fragmented data landscape with pain points
-2. `future-state-architecture.html` — Shows Snowflake-powered future state highlighting what was built
-
-Use customer brand colors, accurate source system names, and realistic pain point callouts. Include stats bars and AI use case cards in the future state.
+### Dynamic Table refresh stuck
+1. `SELECT * FROM TABLE(INFORMATION_SCHEMA.DYNAMIC_TABLE_REFRESH_HISTORY(NAME => '<TABLE>'))` shows refresh errors.
+2. `SHOW DYNAMIC TABLES LIKE '<TABLE>' IN SCHEMA <DB>.<SCHEMA>` and confirm `scheduling_state = 'ACTIVE'`.
+3. Upstream DTs must refresh first; check the whole chain.
+4. The warehouse must be running and the role needs USAGE on it.
 
 ---
 
-## Stopping Points Summary
+## Stopping Points
 
-- Phase 1.3: Discovery summary + data domain approved
-- Phase 2.4: Data quality + agent-readiness validation reviewed
-- Phase 4: ML confirmation (if applicable)
-- Phase 5.1a: Semantic view proposal approved
-- Phase 5.3a: Agent proposals approved
-- Phase 6: App deployment verified
-- Phase 7: Architecture diagrams reviewed
+- ✋ Step 0: entry path and context confirmed
+- ✋ Step 1.3: discovery summary and data domain approved (scratch)
+- ✋ Step 2.4: data quality and agent-readiness validation reviewed (scratch)
+- ✋ Phase 4: ML confirmed (if applicable, scratch)
+- ✋ Step 5.1a: semantic view proposal approved (`build-ai-layer`)
+- ✋ Step 5.3a: agent proposals approved (`build-ai-layer`)
+- ✋ Step 6.5: app deployment verified (`build-demo-app`)
+- ✋ Phase 7: architecture diagrams reviewed (`build-demo-app`)
 
 ## Output
 
-A complete demo environment consisting of:
-1. Database with RAW → (SILVER) → GOLD → ML → ANALYTICS schemas
-2. Realistic synthetic data (2-3 years, proper volume)
-3. Dynamic Tables for all transformations
-4. Masking policies on financial/PII columns across all layers
-5. Analyst role with appropriate grants
-6. Comprehensive semantic view with 20+ VQRs
+The BYO path produces items 6-12. The scratch path produces all items.
+
+1. Database with RAW → (SILVER) → GOLD → ML → ANALYTICS schemas (scratch)
+2. Realistic synthetic data, 2-3 years, with PK/FK constraints declared (scratch)
+3. Dynamic Tables for all transformations (scratch)
+4. Masking policies on financial/PII columns across all layers (scratch)
+5. Analyst role with grants (scratch)
+6. Semantic view with 20+ VQRs
 7. Cortex Search service over unstructured content
-8. General Cortex Agent + at least 1 role-scoped Cortex Agent, each with sample questions
+8. General Cortex Agent plus at least one role-scoped agent, each with sample questions
 9. Branded React app deployed to App Runtime
 10. Current-state and future-state architecture HTML diagrams
-11. **Setup SQL runbook:** `{customer}_demo_setup.sql` — reproducible setup script with every executed statement
-12. **Teardown SQL:** `{customer}_demo_teardown.sql` — complete cleanup script, ready to run
+11. `{customer}_demo_setup.sql` — reproducible setup runbook
+12. `{customer}_demo_teardown.sql` — cleanup script, ready to run
 
-Present file paths to the user at the end:
+Present file paths at the end:
 ```
 Files:
 - Setup runbook:  {setup_path}

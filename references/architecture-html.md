@@ -10,15 +10,7 @@ Both are standalone HTML files (no external resources) with inline CSS and custo
 
 ## Template Reference
 
-Use the Atria Senior Living diagrams as the structural template:
-- `/Users/khatzopoulos/Atria Senior Living/current-state-architecture.html`
-- `/Users/khatzopoulos/Atria Senior Living/future-state-architecture.html`
-
-And the SLFB diagrams as the most recent refined version:
-- `/Users/khatzopoulos/Sara Lee Frozen Bakery/current-state-architecture.html`
-- `/Users/khatzopoulos/Sara Lee Frozen Bakery/future-state-architecture.html`
-
-Read these files before creating new ones to match the visual style.
+Build from the layouts below. If the user has prior demo diagrams in their project folder, read them first to match the established visual style.
 
 ## Design Structure
 
@@ -63,9 +55,9 @@ Read these files before creating new ones to match the visual style.
 Use customer's brand colors:
 ```css
 :root {
-  --brand-primary: #<PRIMARY>;    /* e.g., Sara Lee red #C8102E */
-  --brand-dark: #<DARK>;          /* e.g., Sara Lee navy #1B365D */
-  --brand-accent: #<ACCENT>;      /* e.g., Sara Lee gold #B5985A */
+  --brand-primary: #<PRIMARY>;    /* e.g., brand red #C8102E */
+  --brand-dark: #<DARK>;          /* e.g., brand navy #1B365D */
+  --brand-accent: #<ACCENT>;      /* e.g., brand gold #B5985A */
 }
 ```
 
