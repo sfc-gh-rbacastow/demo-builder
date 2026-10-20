@@ -1,6 +1,6 @@
 ---
 name: research-company
-description: "Child of demo-builder. Research a company and summarize how Snowflake fits their business, including business units and personas to target. Use when: user names a company and wants a profile, industry context, competitive landscape, or Snowflake positioning, or demo-builder Step 0.3 needs company context. Triggers: research company, company research, company overview, prospect research, account research, company profile, tell me about [company], how does Snowflake fit [company], industry pain points, competitive landscape, what does [company] do, prep for meeting, discovery prep, account planning."
+description: "Child of demo-builder. Research a company and summarize how Snowflake fits their business, including business units and personas to target. Use when: user names a company and wants a profile, industry context, competitive landscape, or Snowflake positioning, or demo-builder runs it as a background step after intake. Triggers: research company, company research, company overview, prospect research, account research, company profile, tell me about [company], how does Snowflake fit [company], industry pain points, competitive landscape, what does [company] do, prep for meeting, discovery prep, account planning."
 parent_skill: demo-builder
 ---
 
@@ -14,6 +14,10 @@ SE pre-engagement research skill. Given a company name, build a comprehensive pr
 - As the optional first step of `demo-builder` (scratch path), where its output feeds Phase 1 discovery: business units, personas, pain points, and source systems
 
 ## Workflow
+
+### Non-interactive mode (when run by demo-builder)
+
+When invoked by `demo-builder` as a background subagent, skip the Step 1 prompt and the Stopping Points: do not ask the user anything. Use the company name you were given, run the research, and write the brief to the path you were given. Return the file path when done.
 
 ### Step 1: Get Company Name
 

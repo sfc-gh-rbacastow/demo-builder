@@ -1,8 +1,48 @@
 # Data Testing Reference (CRITICAL)
 
-Data quality testing is the MOST IMPORTANT task in the demo build. The threshold for acceptance is very high. Run every test below against BOTH the RAW layer (Phase 2.4) and the GOLD layer (Phase 3.4).
+Data quality testing is the MOST IMPORTANT task in the demo build. The threshold for acceptance is very high.
 
-## 1. Distribution Tests (Non-Uniformity)
+Where the tests run:
+- **Default path (GOLD generated directly):** once, against the GOLD tables in Step 3.4.
+- **RAW→GOLD transforms path:** against RAW in Step 2.4, then the same query set against GOLD in Step 3.4.
+
+Test tiers, selected at intake:
+- **full** (default): every test in this file. Each section below is tagged `[core]` or `[full]`; the full tier runs both.
+- **core**: only the Core block directly below, about 10 queries in one pass.
+
+## Core block [core] — ready to run
+
+Run these in one pass. Substitute your table, column and key names.
+
+```sql
+-- C1. Row counts for every table
+SELECT '<DIM_1>' AS tbl, COUNT(*) AS cnt FROM <DIM_1>
+UNION ALL SELECT '<DIM_2>', COUNT(*) FROM <DIM_2>
+UNION ALL SELECT '<FACT_1>', COUNT(*) FROM <FACT_1>;
+
+-- C2. FK orphans for every fact -> dimension relationship (expect 0)
+SELECT '<FACT>-><DIM>' AS relationship, COUNT(*) AS orphans
+FROM <FACT> f LEFT JOIN <DIM> d ON f.<fk_col> = d.<pk_col>
+WHERE d.<pk_col> IS NULL;
+
+-- C3. Distribution of the top 3 measures (expect CV% > 15, P10 well below P90)
+SELECT '<MEASURE>' AS col,
+  ROUND(STDDEV(<MEASURE>) / NULLIF(AVG(<MEASURE>), 0) * 100, 1) AS cv_pct,
+  ROUND(PERCENTILE_CONT(0.10) WITHIN GROUP (ORDER BY <MEASURE>), 2) AS p10,
+  ROUND(MEDIAN(<MEASURE>), 2) AS p50,
+  ROUND(PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY <MEASURE>), 2) AS p90
+FROM <FACT>;  -- repeat for measures 2 and 3
+
+-- C4. Monthly seasonality (expect visible peaks and troughs, not flat)
+SELECT EXTRACT(MONTH FROM <date_col>) AS mo, ROUND(AVG(<MEASURE>), 2) AS avg_val
+FROM <FACT> GROUP BY mo ORDER BY mo;
+```
+
+C5. Agent readiness: write 3-5 of the questions the agent will need to answer as SQL against the tables. Each must return meaningful, non-empty, non-uniform results. If one returns all NULLs, all zeros or identical rows, fix the data generation.
+
+Acceptance criteria for the core block: every orphan count is 0, row counts match the `data_size` target, CV% > 15% on the top measures, monthly averages are not flat, and every agent-readiness question returns a real answer.
+
+## 1. Distribution Tests (Non-Uniformity) [full]
 
 Synthetic data must NOT look uniform. Real-world data has skew, outliers, and natural clustering.
 
@@ -58,7 +98,7 @@ ORDER BY avg_metric DESC;
 - Averages should differ across dimension values. If all regions have the same avg revenue, the data is fake.
 - There should be "winners" and "losers" — some communities/regions/products perform better than others.
 
-## 2. Referential Integrity
+## 2. Referential Integrity [core: see C2]
 
 ```sql
 -- Run for EVERY FK relationship
@@ -70,7 +110,7 @@ WHERE d.pk_col IS NULL;
 
 **Acceptance criteria:** Zero orphans for ALL relationships.
 
-## 3. Time Series Tests
+## 3. Time Series Tests [full; 3.1 seasonality is also core C4]
 
 ### 3.1 Seasonality
 ```sql
@@ -102,7 +142,7 @@ FROM <TABLE>;
 
 **Acceptance criteria:** months_covered should equal expected_months (no gaps).
 
-## 4. Business Logic Tests
+## 4. Business Logic Tests [full]
 
 ### 4.1 Key Ratios Within Industry Norms
 Research the customer's industry norms and verify:
@@ -129,7 +169,7 @@ GROUP BY category
 ORDER BY AVG(price) DESC;
 ```
 
-## 5. Volume and Coverage
+## 5. Volume and Coverage [full; 5.1 row counts is also core C1]
 
 ### 5.1 Row Counts
 ```sql
@@ -156,9 +196,9 @@ HAVING fact_rows = 0;
 
 **Acceptance criteria:** No dimension values with zero fact rows (unless they represent brand-new/inactive entities).
 
-## 6. GOLD-Specific Tests (Phase 3.4 only)
+## 6. GOLD-Specific Tests (Step 3.4 only) [both tiers]
 
-### 6.1 DT Refresh Status
+### 6.1 DT Refresh Status (RAW→GOLD transforms path only)
 ```sql
 SHOW DYNAMIC TABLES IN SCHEMA <DB>.GOLD;
 -- All should have scheduling_state = 'ACTIVE' and rows > 0

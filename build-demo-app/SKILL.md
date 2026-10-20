@@ -22,9 +22,13 @@ Deploy a branded React app to Snowflake App Runtime and produce architecture dia
 
 **Load** `../references/react-app-patterns.md` for Phase 6 and `../references/architecture-html.md` for Phase 7.
 
+**Background work may already be done.** When invoked by `demo-builder`, background subagents may already have scaffolded and branded the app (Steps 6.1-6.2) and written the architecture HTML (Phase 7). Check `{workdir}/app` and the architecture HTML files before redoing either; collect those subagents' output with `agent_output` first.
+
 ## Workflow
 
 ### Step 6.1: Scaffold from template
+
+Skip if `{workdir}/app` already exists from the background scaffold.
 
 Copy `<SKILL_DIR>/../assets/app-template/` to the customer's project folder. It provides Next.js + React + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, charts, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
 
@@ -53,17 +57,23 @@ Build 2-4 views tied to the persona outcomes, e.g. Dashboard, Forecast (if ML), 
 cd "<project_folder>/<app_folder>" && npm run build && snow app deploy --connection <active_connection>
 ```
 
-Deploy immediately after a successful build and verify the app loads at the returned URL.
+Deploy immediately after a successful build and verify yourself that the app loads at the returned URL and the chatbot answers.
 
-**MANDATORY STOPPING POINT**: Verify the app loads and the chatbot answers.
+No separate stop here. The deployment result goes into the final review below.
 
 ### Phase 7: Architecture diagrams
+
+Skip if both files already exist from the background subagent; only regenerate what is missing.
 
 Create two self-contained HTML files:
 1. `current-state-architecture.html` — current fragmented landscape with pain points
 2. `future-state-architecture.html` — Snowflake-powered future state showing what was built
 
 Use brand colors, accurate source system names, and only what you know. Include stats bars and AI use-case cards in the future state.
+
+### Final review
+
+**MANDATORY STOPPING POINT** (the only stop in this skill): First write the setup/teardown runbooks (see the parent's SQL Runbook section). Then present the app URL with the chatbot check result, the two architecture HTML paths, and the runbook paths together, for one final review.
 
 ## Troubleshooting
 
@@ -76,12 +86,11 @@ Use brand colors, accurate source system names, and only what you know. Include 
 
 ## Stopping Points
 
-- ✋ Step 6.5: app deployment verified
-- ✋ Phase 7: architecture diagrams reviewed
+- ✋ Final review: app deployment, architecture diagrams and runbook paths together
 
 ## Output
 
 - Branded React app deployed to App Runtime (URL)
 - `current-state-architecture.html` and `future-state-architecture.html`
 
-Next: return to `demo-builder` to write the final setup/teardown runbooks.
+Next: the demo build is complete after the final review.

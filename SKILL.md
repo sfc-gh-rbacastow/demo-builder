@@ -1,11 +1,11 @@
 ---
 name: demo-builder
-description: "Build end-to-end Snowflake demo environments for SE customer engagements, either from scratch (company research, synthetic data, DT transformations, governance) or on top of existing customer databases (bring your own data). Produces semantic views, Cortex Search, Cortex Agents, and a branded React app on Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, building a demo on existing databases, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo, demo on my database, bring your own data demo."
+description: "Build end-to-end Snowflake demo environments for SE customer engagements, either from scratch (company research, synthetic data generated directly into GOLD, optional RAW→GOLD Dynamic Table transforms, governance) or on top of existing customer databases (bring your own data). Produces semantic views, Cortex Search, Cortex Agents, and a branded React app on Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, building a demo on existing databases, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo, demo on my database, bring your own data demo."
 ---
 
 # Demo Builder
 
-Build production-quality Snowflake demo environments for SE customer engagements. Scratch path: synthetic data (RAW → SILVER → GOLD via DTs), masking policies, semantic view, Cortex Search, Cortex Agents, a branded React app, and architecture diagrams. BYO path: the same AI layer and app built on the user's existing gold-layer databases.
+Build production-quality Snowflake demo environments for SE customer engagements. Scratch path: synthetic data generated directly into GOLD tables (RAW → SILVER → GOLD Dynamic Tables are an optional component), masking policies, semantic view, Cortex Search, Cortex Agents, a branded React app, and architecture diagrams. BYO path: the same AI layer and app built on the user's existing gold-layer databases.
 
 ## When to Use
 
@@ -21,14 +21,32 @@ This parent skill runs Step 0 and Phases 1-4, then hands off to child skills. Lo
 
 | Component | Covers | Load when |
 |---|---|---|
-| `research-company/SKILL.md` | Company profile, personas, pain points | Optional, Step 0.3 |
+| `research-company/SKILL.md` | Company profile, personas, pain points | Background subagent after intake (non-interactive mode) |
 | `references/data-generation.md` | Synthetic data patterns, sizing | Phase 2 |
-| `references/data-testing.md` | Data quality test checklist | Steps 2.4 and 3.4 (CRITICAL) |
+| `references/data-testing.md` | Data quality test checklist (core/full tiers) | Step 3.4 (and 2.4 if transforms selected) |
 | `references/governance-patterns.md` | Masking policies, roles | Phase 3 |
 | `references/ml-patterns.md` | Feature Store, Model Registry, predictions | Phase 4 |
 | `build-ai-layer/SKILL.md` | Semantic view, Cortex Search, agents | Phase 5 |
 | `build-demo-app/SKILL.md` | React app and architecture diagrams | Phases 6-7 |
 | `references/sql-runbook.md` | Setup/teardown runbook templates | Throughout; write at the end |
+
+## Execution Model (MANDATORY)
+
+You MUST parallelize. Immediately after the intake form is answered, and BEFORE running any DDL, launch these with the `task` tool using `run_in_background: true` in a SINGLE message:
+
+1. `general-purpose` — (only if Company research = ON) "Run the research-company workflow for {company} in non-interactive mode. Write the brief to {workdir}/research-{company}.md. Do not ask the user questions; use defaults."
+2. `general-purpose` — (only if React app = ON) "Scaffold and brand the React app per build-demo-app Steps 6.1-6.2 for {company}, colors {brand_colors}. Do NOT deploy or wire API routes. Write to {workdir}/app/."
+3. `general-purpose` — (only if Architecture diagrams = ON) "Produce current/future-state architecture HTML per references/architecture-html.md using {workdir}/research-{company}.md when it exists; poll for it up to 10 minutes, then proceed with intake context only."
+
+After facts are loaded (Step 2.3), launch in background:
+4. `general-purpose` — (only if Cortex Search = ON) "Generate unstructured documents for Cortex Search per build-ai-layer Step 5.2 using tables in {db}.GOLD ({db}.RAW if RAW→GOLD transforms is selected). Stage them; do not create the search service."
+
+Rules:
+- Do NOT wait on background agents unless their output is the next step on the critical path. Collect with `agent_output` only at the join points (Search service creation, app deploy, final summary).
+- Subagents do NOT inherit this skill. Every brief must include: company, database, warehouse, workdir, the relevant reference file path, and "do not ask the user questions".
+- Never run two subagents that write to the same Snowflake object or the same file path.
+- Every subagent must return the SQL it executed so the runbook stays complete.
+- If a background agent fails, continue the critical path and report the failure at the end; do not silently skip the component.
 
 ## SQL Runbook
 
@@ -36,71 +54,89 @@ This parent skill runs Step 0 and Phases 1-4, then hands off to child skills. Lo
 
 ## Inputs
 
-Collect or infer these during Step 0 and Phase 1. Prompt only for missing required values.
+Collect these in the single intake form (Step 0). Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name.
 
 | Input | Required | Default | Description |
 |---|---|---|---|
 | Company / customer name | Yes | -- | Target company for the demo |
+| Path | Yes | inferred | Scratch if a company is named, BYO if a database is named |
 | source_databases | No | -- | Existing database name(s) to build on. If provided, all tables are treated as gold-layer data and the workflow skips to Phase 5. |
 | data_size | No | `medium` | Controls row volume (scratch path only). `small` = quick iteration (~5K fact rows), `medium` = demo-ready (~50K-200K fact rows), `large` = stress-test scale (~500K+ fact rows). Also accepts a raw number to use as the fact-table row target directly. |
+| Company research | No | ON | Runs `research-company` as a background subagent |
+| Cortex Search | No | ON | Generated documents + search service |
+| Role-scoped agent | No | ON (1) | In addition to the general agent; 0 allowed |
+| React app | No | ON | Phase 6 |
+| Architecture diagrams | No | ON | Phase 7, background subagent |
+| ML pipeline | No | OFF | Phase 4 |
+| RAW→GOLD transforms | No | OFF | When ON: data lands in RAW, then RAW tests (2.4) and GOLD Dynamic Tables (3.2). When OFF: data is generated directly into GOLD tables |
+| SILVER layer | No | OFF | Only applies when RAW→GOLD transforms is ON |
+| PII masking | No | OFF | Financial masking is always on; PII masking also turns on if PII columns are detected |
+| Test tier | No | `full` | `full` = entire `references/data-testing.md` checklist; `core` = the ~10-query core block |
+| Focus | No | primary division | Only asked if the company has multiple business units |
 
 ## Workflow Overview
 
+Default path (RAW→GOLD transforms OFF). `[bg]` = background subagent, off the critical path.
+
 ```
-Step 0: Entry Point
-  Step 0.1  -> Choose: bring your own data or build from scratch
-  Step 0.2  -> [BYO] Introspect databases, identify domain + personas + outcomes
-  Step 0.3  -> [Scratch] Get company name, optionally run research-company
-  STOP      -> Starting point confirmed
-             -> BYO skips to Phase 5
-             -> Scratch continues to Phase 1
+Step 0: Intake (single form)                     STOP 1 of 3
+  ├─► [bg] research-company ──────────┐   (narrative/branding only)
+  ├─► [bg] architecture HTML ◄────────┘   (Phase 7; needs intake + research)
+  ├─► [bg] app scaffold + branding         (Steps 6.1-6.2)
+  ├─► [BYO] Step 0.2 introspect → skip to Phase 5
+  └─► Phase 1: Discovery (only if a docs folder is open)
+        └─► 2.1 DB/schemas/WH (no RAW/SILVER schemas)
+              └─► 2.2/2.3 GOLD dims (one batch) ─► GOLD facts (one batch)
+                    ├─► [bg] unstructured docs for Cortex Search
+                    └─► 3.3 masking/role ─► 3.4 GOLD tests (only test pass)
+                          └─► (Phase 4 ML, if ticked)
+                                └─► Phase 5: SV + agents proposal  STOP 2 of 3
+                                      └─► SV ─► Search service ─► agents
+                                            └─► Phase 6 app routes + deploy
+                                                  └─► runbook + final review   STOP 3 of 3
+```
 
-Phase 1: Discovery (scratch path only)
-  Step 1.1  -> Locate source materials
-  Step 1.2  -> Analyze documents
-  Step 1.2b -> Disambiguate data domain (if multi-domain company)
-  Step 1.3  -> Validate use case
-  STOP      -> Discovery summary approved
+Transforms branch (RAW→GOLD transforms ON) replaces the segment between 2.1 and 3.3:
 
-Phase 2: Data Generation (scratch path only)
-  Step 2.1  -> Create database and schemas
-  Step 2.2  -> Design RAW tables
-  Step 2.3  -> Generate data (with coherence checks + configurable sizing)
-  Step 2.4  -> Test RAW data quality (including agent-readiness check)
-  STOP      -> Data quality validated
-
-Phase 3: Transformation + Governance (scratch path only)
-
-Phase 4: ML (optional, scratch path only)
-
-Phase 5: Semantic View + Search + Agents      [build-ai-layer]
-  Step 5.1a -> Propose semantic view design
-  STOP      -> Semantic view proposal approved
-  Step 5.1b -> Create semantic view
-  Step 5.2  -> Create unstructured data + Search Service
-  Step 5.3a -> Propose agents (general + role-scoped)
-  STOP      -> Agent proposals approved
-  Step 5.3b -> Create agents + test
-
-Phase 6: React App                            [build-demo-app]
-
-Phase 7: Architecture Diagrams                [build-demo-app]
+```
+2.1 DB/schemas/WH (+ RAW, + SILVER if ticked)
+  └─► 2.2/2.3 RAW dims ─► RAW facts ─► 2.4 RAW tests ─► [3.1 SILVER if ticked] ─► 3.2 GOLD DTs
+        └─► 3.3 masking/role ─► 3.4 GOLD tests (reuse the 2.4 query set)
 ```
 
 ---
 
-## Step 0: Entry Point
+## Step 0: Intake
 
-**Goal:** Determine whether the user has existing Snowflake databases to build on, or wants to generate everything from scratch.
+**Goal:** Collect every decision in one form so the rest of the build runs without stopping.
 
-### Step 0.1: Choose path
+### Step 0.1: Intake form (single stop)
 
-Use `ask_user_question` to present two options:
+Make ONE `ask_user_question` call. Skip any question already answered in the user's first message. If the user says "defaults", use all defaults and ask only for the company name.
 
-- **"Bring your own data"** — "I have existing Snowflake database(s) I want to build a semantic view and agents on."
-- **"Build from scratch"** — "I want to generate a demo environment for a company from the ground up."
+- **Q1 "Path"** (single-select): Build from scratch [default if a company is named] | Bring your own data [default if a database is named]
+- **Q2 "Data size"** (single-select, scratch only): small (~5K) | medium (~50-200K) [default] | large (500K+)
+- **Q3 "Components"** (multiSelect; pre-checked = default ON):
+  - [x] Company research (background)
+  - [x] Cortex Search over generated docs
+  - [x] Role-scoped agent (1)
+  - [x] React app
+  - [x] Architecture diagrams
+  - [ ] ML pipeline (Feature Store + Model Registry)
+  - [ ] RAW→GOLD transforms (RAW layer + dynamic tables + RAW tests; default = generate GOLD directly)
+  - [ ] SILVER layer (only applies if RAW→GOLD transforms is ticked)
+  - [ ] PII masking (financial masking is always on)
+  - [x] Full data-test suite (untick for core tier)
+- **Q4 "Focus"** (single-select, only if research or the name suggests multiple business units): list detected divisions; default = first/primary division.
 
-If the user's initial message already implies one path (e.g., they named a company → scratch, they named a database → BYO), skip the question and proceed with that path.
+Infer, do not ask:
+- Brand colors: from research/web; fallback Snowflake blue `#29B5E8`
+- Warehouse: `{CUSTOMER}_WH`, MEDIUM
+- Personas: from research; fallback "Analyst" + "Executive"
+
+Echo the resulting session context back once, launch the background subagents from the Execution Model, then continue without further stops until the combined semantic view + agent proposal (Step 5.1a).
+
+**MANDATORY STOPPING POINT** (1 of 3): the intake form above. This is the only stop before Phase 5.
 
 ### Step 0.2: Bring-your-own path
 
@@ -173,13 +209,7 @@ If the user chose BYO:
 
 ### Step 0.3: Build-from-scratch path
 
-If the user chose scratch:
-
-1. Ask for the **company name** (if not already provided)
-2. Suggest running the `research-company` child skill (`research-company/SKILL.md`) first to gather context on the company, its business units and personas, pain points, and Snowflake fit. This is optional but recommended — the research output directly informs Phase 1 discovery.
-3. Proceed to **Phase 1** as normal.
-
-**MANDATORY STOPPING POINT**: Present the chosen path and gathered context. Get user confirmation before proceeding to the next phase.
+The company name, research, and component choices all come from the intake form. Proceed to **Phase 1** (or straight to Phase 2 if no docs folder is open).
 
 ---
 
@@ -189,17 +219,17 @@ If the user chose scratch:
 
 **Goal:** Understand the customer, their data landscape, and define the demo use case.
 
-### Step 1.1: Locate source materials
+### Step 1.1: Locate source materials (only if a docs folder is open)
 
-Check if the user has an active folder open in the editor. If so, scan it for:
+Run Steps 1.1-1.2 only if the user has an active folder open in the editor that contains source documents. Otherwise skip to Phase 2 and rely on the background research brief. If a folder is open, scan it for:
 - Meeting transcripts, call notes, discovery docs
 - Architecture diagrams (PNG, PDF, PPT)
 - Data dictionaries, ERDs, schema docs
 - Competitor/market research
 
-If no folder is open or materials are sparse, ask the user where documents live.
+Do not stop to ask where documents live.
 
-### Step 1.2: Analyze documents
+### Step 1.2: Analyze documents (only if Step 1.1 found documents)
 
 Read all available documents. Extract:
 
@@ -212,54 +242,48 @@ Read all available documents. Extract:
 | **Use case** | The primary demo narrative (demand forecasting, customer 360, supply chain, etc.) |
 | **Governance needs** | PII, financial data, RBAC requirements — assume masking is always needed |
 
-### Step 1.2b: Disambiguate data domain
+### Step 1.2b: Data domain
 
-If the target company operates across multiple business areas or divisions (e.g., a bank has wealth management, asset servicing, asset management, and investment banking), **do not assume which domain to model**. Use `ask_user_question` to present the identified business areas and ask:
+The business area to model comes from intake Q4 ("Focus"). Do not ask again here. If Q4 was not asked (single business line, or the user named the domain), use the domain implied by the user's request and the research brief.
 
-- Which business area or division is the demo audience?
-- Which data domain(s) are most relevant? (e.g., "We're demoing to the asset management team — focus on portfolio performance and client reporting")
-- Are there specific job roles in the audience? (e.g., portfolio manager, risk analyst, ops lead)
+The domain shapes everything downstream: schema design, data generation, semantic view metrics, and agent personas.
 
-This step can be skipped when:
-- The user already specified the domain in their initial request
-- The company has a single obvious business line
-- Source materials clearly indicate a single use case domain
+### Step 1.3: Echo the use case
 
-The answer here shapes everything downstream: schema design, data generation, semantic view metrics, and agent personas.
-
-### Step 1.3: Validate use case with user
-
-Present findings, selected data domain, and proposed use case. Get explicit approval before proceeding.
-
-**MANDATORY STOPPING POINT**: Present discovery summary and get user approval.
+State the selected data domain and proposed use case in one short block, then continue to Phase 2. No stop here; the intake form already covered it.
 
 ---
 
 ## Phase 2: Data Generation
 
-**Goal:** Create database, RAW schema, and realistic synthetic data.
+**Goal:** Create the database and realistic synthetic data. By default the data is generated directly into GOLD tables. Only when **RAW→GOLD transforms** is ticked at intake does it land in RAW first.
 
 **Load** `references/data-generation.md` for detailed patterns.
 
 ### Step 2.1: Create database and schemas
 
+Create RAW only when RAW→GOLD transforms is ticked, SILVER only when SILVER is also ticked, and ML only when ML is ticked.
+
 ```sql
 CREATE DATABASE IF NOT EXISTS <CUSTOMER>_DEMO;
-CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.RAW;
-CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.SILVER;  -- only if needed
 CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.GOLD;
-CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.ML;       -- only if ML phase
 CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.ANALYTICS;
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.RAW;      -- only if RAW→GOLD transforms
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.SILVER;   -- only if transforms AND SILVER
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.ML;       -- only if ML
 CREATE WAREHOUSE IF NOT EXISTS <CUSTOMER>_WH WITH WAREHOUSE_SIZE = 'MEDIUM' AUTO_SUSPEND = 120 AUTO_RESUME = TRUE;
 ```
 
-### Step 2.2: Design RAW tables
+### Step 2.2: Design tables
 
-Naming convention: `RAW.<SOURCE_NAME>_<TABLE_NAME>`
+**Default path (transforms OFF):** design the GOLD model directly. These are the tables the semantic view and agents will query.
+- Dimensions: `GOLD.DIM_<ENTITY>` (e.g. `GOLD.DIM_CUSTOMER`, `GOLD.DIM_PRODUCT`, `GOLD.DIM_DATE`)
+- Facts: `GOLD.FACT_<PROCESS>` (e.g. `GOLD.FACT_SALES`, `GOLD.FACT_ORDERS`), including the computed metrics (margins, net revenue, rates) as columns
+- Aggregates: weekly/monthly rollups only if the semantic view needs them
 
-Examples: `RAW.NETSUITE_CUSTOMERS`, `RAW.SALESFORCE_OPPORTUNITIES`, `RAW.EDI_PURCHASE_ORDERS`
+**Transforms path (transforms ON):** design source-shaped RAW tables, named `RAW.<SOURCE_NAME>_<TABLE_NAME>` (e.g. `RAW.NETSUITE_CUSTOMERS`, `RAW.SALESFORCE_OPPORTUNITIES`), mirroring what each source system from Phase 1 would produce. GOLD is built from them in Step 3.2.
 
-For each source system identified in Phase 1, design tables that mirror what the real source would produce. Use web search to find:
+On either path, use web search to find:
 - Real product names, SKUs, brands for the customer
 - Real customer/retailer names in their industry
 - Real vendor/supplier names
@@ -271,27 +295,27 @@ For each source system identified in Phase 1, design tables that mirror what the
 - Semantic view creation tools (FastGen) to auto-discover joins
 - The ontology-stack-builder skill to map relationships automatically
 
-Example:
+Example (default path):
 ```sql
-CREATE TABLE RAW.NETSUITE_CUSTOMERS (
+CREATE TABLE GOLD.DIM_CUSTOMER (
     CUSTOMER_ID INT PRIMARY KEY,
     CUSTOMER_NAME VARCHAR,
-    REGION_ID INT REFERENCES RAW.DIM_REGIONS(REGION_ID),
+    REGION_ID INT REFERENCES GOLD.DIM_REGION(REGION_ID),
     SEGMENT VARCHAR,
     CREATED_DATE DATE
 );
 
-CREATE TABLE RAW.SALESFORCE_OPPORTUNITIES (
+CREATE TABLE GOLD.FACT_OPPORTUNITIES (
     OPPORTUNITY_ID INT PRIMARY KEY,
-    CUSTOMER_ID INT REFERENCES RAW.NETSUITE_CUSTOMERS(CUSTOMER_ID),
-    PRODUCT_ID INT REFERENCES RAW.DIM_PRODUCTS(PRODUCT_ID),
+    CUSTOMER_ID INT REFERENCES GOLD.DIM_CUSTOMER(CUSTOMER_ID),
+    PRODUCT_ID INT REFERENCES GOLD.DIM_PRODUCT(PRODUCT_ID),
     AMOUNT NUMBER(12,2),
     CLOSE_DATE DATE,
     STAGE VARCHAR
 );
 ```
 
-Create dimension tables first (they have no FKs), then fact tables (which reference dimensions). This ensures FK references resolve at creation time.
+Create all dimension tables in one batch first (they have no FKs), then all fact tables in one batch. Issue the independent CREATE/INSERT statements back-to-back, without commentary between tables.
 
 ### Step 2.3: Generate data
 
@@ -314,13 +338,19 @@ The generated data must produce **coherent, joinable results** that a Cortex Age
 4. **Cross-table consistency:** If a customer has a "premium" tier, their order values should skew higher. If a store is in a large metro, it should have more transactions. Build these correlations into the generation logic.
 5. **Pre-validate agent-answerable questions:** Before moving on, mentally trace 3-5 questions the agent will need to answer and confirm the data can produce non-trivial results for each.
 
-### Step 2.4: Test RAW data quality (MOST IMPORTANT STEP)
+### Step 2.4: Test RAW data quality (only if RAW→GOLD transforms selected)
 
-**Load** `references/data-testing.md` for the comprehensive testing checklist.
+**Only if RAW→GOLD transforms was ticked at intake; otherwise skip to Step 3.3.** On the default path, the data lives in GOLD and is tested once, in Step 3.4.
 
-This is THE MOST CRITICAL STEP of the entire demo build. Data quality is the highest-priority task — the threshold for acceptance is very high. Synthetic data that looks uniform, unrealistic, or has distribution problems will destroy demo credibility.
+**Load** `references/data-testing.md` for the testing checklist.
 
-Run ALL tests from the data-testing reference. At minimum:
+Data quality is the highest-priority concern of the build. Synthetic data that looks uniform, unrealistic, or has distribution problems will destroy demo credibility.
+
+Run the selected test tier from `references/data-testing.md`:
+- **full** (default): the entire checklist, 20+ queries.
+- **core** (if "Full data-test suite" was unticked): the core block only, about 10 queries in one pass (FK orphans = 0, row counts, P10/P50/P90 + CV on the top 3 measures, monthly seasonality, 3-5 agent-readiness questions).
+
+The full tier covers:
 
 **Distribution tests (non-uniformity is critical):**
 1. Check that values have realistic variance — NOT uniform distributions. Revenue should have outliers, occupancy should vary by community, costs should cluster differently by region.
@@ -346,34 +376,34 @@ Run ALL tests from the data-testing reference. At minimum:
 13. Geographic distribution matches the customer's real footprint.
 14. All dimension values are well-represented in fact tables.
 
-Run 20+ validation queries. Visualize distributions. Fix issues and re-test. Expect 2-3 rounds of generate-test-fix-retest. Do NOT move on until every test passes and the data tells a believable, non-uniform story.
-
 **Agent readiness check:**
 15. Run 3-5 representative natural-language questions as SQL against the data. These are the questions the agent will eventually need to answer. Confirm each returns meaningful, non-empty, non-uniform results. If a question returns all NULLs, all zeros, or identical rows, fix the data generation before proceeding.
 
-**MANDATORY STOPPING POINT**: Present comprehensive data quality validation results with visualizations.
+Keep this query set: Step 3.4 reruns it against GOLD.
+
+Show the results inline and continue. Do not stop for review. If a test fails, fix the generation, re-test, and report what you fixed; stop only if a failure can't be fixed without the user's input.
 
 ---
 
 ## Phase 3: Transformation + Governance
 
-**Goal:** Build SILVER (if needed) and GOLD layers with Dynamic Tables. Apply masking policies.
+**Goal:** Apply masking and test GOLD on every scratch build. Steps 3.1-3.2 (SILVER and GOLD Dynamic Tables) run only when RAW→GOLD transforms is ticked. On the default path, the GOLD tables already exist from Steps 2.2-2.3.
 
 **Load** `references/governance-patterns.md` for masking policy patterns.
 
-### Step 3.1: Determine if SILVER is needed
+### Step 3.1: SILVER (only if transforms AND SILVER selected)
 
-SILVER is needed when RAW data requires cleaning/standardization:
+Skip unless both RAW→GOLD transforms and SILVER were ticked at intake (default OFF). Synthetic data is usually clean, so SILVER mainly matters when the demo story is about cleaning:
 - Deduplication, NULL handling, type casting
 - Derived columns (e.g., qty_available = qty_on_hand - qty_allocated)
 - Data quality filters (e.g., WHERE qty >= 0)
 - Calendar/date dimension enrichment
 
-If RAW data is already clean (common in synthetic demos), skip SILVER and go RAW → GOLD.
+### Step 3.2: Build GOLD Dynamic Tables (only if transforms selected)
 
-### Step 3.2: Build Dynamic Tables
+**Default path:** skip this step. The GOLD tables were created directly in Steps 2.2-2.3.
 
-All transformations must use Dynamic Tables with:
+**Transforms path:** build GOLD from RAW (or SILVER) with Dynamic Tables:
 - `lag = '1 hour'` (demo-appropriate refresh)
 - `refresh_mode = 'AUTO'` (let Snowflake choose incremental vs full)
 - `warehouse = <CUSTOMER>_WH`
@@ -385,7 +415,7 @@ GOLD layer should produce:
 
 ### Step 3.3: Create analyst role + masking policies
 
-Always create governance for demos:
+Always create governance for demos, on either path:
 
 ```sql
 CREATE ROLE IF NOT EXISTS <CUSTOMER>_ANALYST COMMENT = 'Analyst role with masked financial data';
@@ -393,24 +423,27 @@ GRANT ROLE <CUSTOMER>_ANALYST TO ROLE ACCOUNTADMIN;
 GRANT ROLE <CUSTOMER>_ANALYST TO USER <current_user>;
 ```
 
-Create masking policies for financial columns (cost, margin, pricing) and PII (email, phone, SSN if applicable). Apply to ALL layers (RAW through GOLD). See `references/governance-patterns.md` for templates.
+Create masking policies for financial columns (cost, margin, pricing) on every build. Add PII masking (email, phone, SSN) only if "PII masking" was ticked at intake or PII columns were generated. Apply the policies to the GOLD tables, plus RAW and SILVER when those layers exist. See `references/governance-patterns.md` for templates.
 
-### Step 3.4: Test GOLD layer comprehensively (EQUALLY CRITICAL)
+### Step 3.4: Test GOLD layer (always runs)
 
-**Load** `references/data-testing.md` again — the GOLD layer gets the SAME comprehensive testing as RAW.
+**Load** `references/data-testing.md`. The GOLD layer is what the semantic view and agent will query. If the data is wrong here, the entire demo breaks.
 
-This is just as important as RAW testing. The GOLD layer is what the semantic view and agent will query. If the data is wrong here, the entire demo breaks.
+Use the test tier selected at intake (full by default; core if "Full data-test suite" was unticked).
+- **Default path:** this is the only data-test pass. Run the selected tier of `references/data-testing.md` against the GOLD tables now, including the distribution, referential-integrity, time-series, business-logic, volume and agent-readiness tests listed in Step 2.4.
+- **Transforms path:** reuse the query set from Step 2.4 against GOLD instead of re-deriving it.
 
-Verify:
-- All DTs refresh successfully (check scheduling_state = ACTIVE)
-- Row counts propagate correctly through layers (RAW row counts should map logically to GOLD)
+Verify on either path:
 - Computed metrics (margins, aggregates, rates) are mathematically correct
-- Masking works: query as analyst role, confirm NULLs on masked columns
-- Run the SAME distribution, time-series, and business-logic tests from Step 2.4 against GOLD tables
-- Run all planned VQR queries against GOLD tables to confirm they return sensible results BEFORE creating the semantic view
-- Verify that JOINs between GOLD fact and dimension tables produce correct, non-duplicated results
+- Masking works: query as the analyst role, confirm NULLs on masked columns
+- All planned VQR queries return sensible results against GOLD BEFORE creating the semantic view
+- JOINs between GOLD fact and dimension tables produce correct, non-duplicated results
 
-Do NOT proceed to Phase 5 until GOLD data is validated.
+Transforms path only:
+- All DTs refresh successfully (`scheduling_state = ACTIVE`)
+- Row counts propagate logically from RAW to GOLD
+
+Show the results inline and continue. If a test fails, fix and re-test; do not proceed to Phase 5 until GOLD data is validated.
 
 
 ---
@@ -421,7 +454,7 @@ Do NOT proceed to Phase 5 until GOLD data is validated.
 
 **Goal:** Add a real ML pipeline (Feature Store, Model Registry, XGBoost or similar) when the use case needs prediction, such as demand forecasting or churn. Do NOT use generic `FORECAST()`. A registered model is what makes the demo credible.
 
-**MANDATORY STOPPING POINT**: Only proceed if the user explicitly requests ML.
+Only run Phase 4 if "ML pipeline" was ticked at intake. Otherwise skip to Phase 5. There is no separate stop here.
 
 **Load** `references/ml-patterns.md`. It holds the SQL and stored procedure templates for each step.
 
@@ -447,7 +480,7 @@ Do NOT proceed to Phase 5 until ML output is validated.
 
 ## Troubleshooting
 
-Semantic view, agent, search, and app failures are covered in the child skills. Phase 3 failures:
+Semantic view, agent, search, and app failures are covered in the child skills. Phase 3 failures (transforms path only):
 
 ### Dynamic Table refresh stuck
 1. `SELECT * FROM TABLE(INFORMATION_SCHEMA.DYNAMIC_TABLE_REFRESH_HISTORY(NAME => '<TABLE>'))` shows refresh errors.
@@ -459,29 +492,28 @@ Semantic view, agent, search, and app failures are covered in the child skills. 
 
 ## Stopping Points
 
-- ✋ Step 0: entry path and context confirmed
-- ✋ Step 1.3: discovery summary and data domain approved (scratch)
-- ✋ Step 2.4: data quality and agent-readiness validation reviewed (scratch)
-- ✋ Phase 4: ML confirmed (if applicable, scratch)
-- ✋ Step 5.1a: semantic view proposal approved (`build-ai-layer`)
-- ✋ Step 5.3a: agent proposals approved (`build-ai-layer`)
-- ✋ Step 6.5: app deployment verified (`build-demo-app`)
-- ✋ Phase 7: architecture diagrams reviewed (`build-demo-app`)
+Three stops, no more:
+
+- ✋ Step 0.1: intake form (path, data size, components, focus)
+- ✋ Step 5.1a: combined semantic view design + agent proposal (`build-ai-layer`)
+- ✋ Final review: app deployment, architecture diagrams and runbook paths together (`build-demo-app` Step 6.5 / Phase 7)
+
+Everything else shows its results inline and continues. Stop early only if a test fails and can't be fixed without the user's input.
 
 ## Output
 
-The BYO path produces items 6-12. The scratch path produces all items.
+The BYO path produces items 6-12. The scratch path produces all items selected at intake.
 
-1. Database with RAW → (SILVER) → GOLD → ML → ANALYTICS schemas (scratch)
-2. Realistic synthetic data, 2-3 years, with PK/FK constraints declared (scratch)
-3. Dynamic Tables for all transformations (scratch)
-4. Masking policies on financial/PII columns across all layers (scratch)
+1. Database with GOLD and ANALYTICS schemas, plus RAW / SILVER / ML when those components were ticked (scratch)
+2. Realistic synthetic data, 2-3 years, with PK/FK constraints declared, generated directly into GOLD by default (scratch)
+3. Dynamic Tables from RAW to GOLD, only if RAW→GOLD transforms was ticked (scratch)
+4. Masking policies on financial columns, plus PII if selected or detected, on every layer that exists (scratch)
 5. Analyst role with grants (scratch)
 6. Semantic view with 20+ VQRs
-7. Cortex Search service over unstructured content
-8. General Cortex Agent plus at least one role-scoped agent, each with sample questions
-9. Branded React app deployed to App Runtime
-10. Current-state and future-state architecture HTML diagrams
+7. Cortex Search service over unstructured content (if selected)
+8. General Cortex Agent plus a role-scoped agent if selected, each with sample questions
+9. Branded React app deployed to App Runtime (if selected)
+10. Current-state and future-state architecture HTML diagrams (if selected)
 11. `{customer}_demo_setup.sql` — reproducible setup runbook
 12. `{customer}_demo_teardown.sql` — cleanup script, ready to run
 

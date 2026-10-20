@@ -26,7 +26,7 @@ Expect this context from the parent skill. If invoked directly, collect it first
 
 ## Workflow
 
-### Step 5.1a: Propose semantic view design
+### Step 5.1a: Propose semantic view and agents together (single review)
 
 1. Analyze the gold tables: column names, data types, row counts, value distributions. Use the FK graph for joins; reuse definitions from any existing semantic view.
 2. Identify the **top 10-15 business questions** the data answers well, prioritizing the persona outcomes gathered earlier.
@@ -36,8 +36,9 @@ Expect this context from the parent skill. If invoked directly, collect it first
    - Metrics with aggregation logic
    - Relationships to declare (from PK/FK constraints)
    - 4-6 sample VQRs
+4. Draft the agents in the same pass (see Step 5.3a for what each agent needs).
 
-Present to the user:
+Present the semantic view design and the agent list together in one message:
 
 > **Proposed Semantic View: `{CUSTOMER}_ANALYTICS_SV`**
 >
@@ -47,9 +48,11 @@ Present to the user:
 >
 > **Entities:** {list} · **Key metrics:** {8-12} · **Key dimensions:** {list} · **Relationships:** {joins}
 >
-> Does this look right, or would you like to adjust the focus?
+> **Proposed agents:** {name, audience, focus and 4 sample questions for each}
+>
+> Does this look right, or would you like to adjust the focus or the agents?
 
-**MANDATORY STOPPING POINT**: Wait for the user to accept, modify, or redirect.
+**MANDATORY STOPPING POINT** (the only stop in this skill): Wait for the user to accept, modify, or redirect the semantic view and agents together.
 
 ### Step 5.1b: Create semantic view
 
@@ -61,7 +64,9 @@ Build it using the DDL patterns in `../references/ai-layer.md`, scoped to the ap
 
 ### Step 5.2: Create unstructured data + Search Service
 
-Create unstructured content matched to the demo narrative:
+If a background subagent from the parent's Execution Model already generated and staged the documents, use those. Only create the search service here. Collect that subagent's output with `agent_output` first, and generate documents yourself only if it failed or produced nothing.
+
+Otherwise, create unstructured content matched to the demo narrative:
 - **Healthcare / senior living**: operations summaries, care quality reviews, market reports, compliance updates
 - **Customer 360**: account manager notes, support ticket summaries, customer feedback
 - **Financial**: analyst commentary, earnings call highlights, risk assessments
@@ -70,17 +75,15 @@ Create unstructured content matched to the demo narrative:
 
 Create at least 10-20 documents of 300-800 words each, with specific numbers and actionable insights. For BYO, check for existing text columns before generating new content.
 
-### Step 5.3a: Propose agents
+### Step 5.3a: Agent design (proposed in Step 5.1a)
 
-Propose at least two agents:
+These agents are drafted here and shown to the user in the combined Step 5.1a review:
 
 1. **General Analytics Agent** — wired to the full semantic view; broad system prompt ("You are an analytics assistant for {company}..."); 4 sample questions across the data; audience is any business user.
-2. **Role-Scoped Agent** (at least one) — same semantic view, narrower system prompt for a persona identified in Step 0.2 or Step 1.2b; 4 role-specific sample questions. Examples: Portfolio Manager (fintech), Store Operations (retail), Clinical Operations (healthcare).
+2. **Role-Scoped Agent** (1 by default, if selected at intake; 0 allowed) — same semantic view, narrower system prompt for a persona from intake/research or Step 0.2; 4 role-specific sample questions. Examples: Portfolio Manager (fintech), Store Operations (retail), Clinical Operations (healthcare).
 3. Optionally propose more role-scoped agents if the data supports it.
 
-Present each agent's name, audience, focus, and 4 sample questions, then ask whether to proceed, adjust, or add another.
-
-**MANDATORY STOPPING POINT**: Wait for user confirmation.
+No separate stop here. The user already approved the agents in Step 5.1a.
 
 ### Step 5.3b: Create agents
 
@@ -122,14 +125,13 @@ Test each agent with 2-3 of its sample questions and report results. Append ever
 
 ## Stopping Points
 
-- ✋ Step 5.1a: semantic view proposal approved
-- ✋ Step 5.3a: agent proposals approved
+- ✋ Step 5.1a: combined semantic view + agent proposal approved
 
 ## Output
 
 - Semantic view with 20+ VQRs
-- Cortex Search service over unstructured content
-- General agent plus at least one role-scoped agent, each with sample questions
+- Cortex Search service over unstructured content (if selected)
+- General agent plus a role-scoped agent if selected, each with sample questions
 - Statements appended to the setup/teardown runbook
 
 Next: return to `demo-builder`, which hands off to `build-demo-app`.
