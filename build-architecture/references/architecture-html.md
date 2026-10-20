@@ -71,7 +71,7 @@ Font: Lato (import from Google Fonts is OK for local HTML files, or use system f
 ## Content Guidelines
 
 ### Source Systems
-- List EVERY source system identified in Phase 1
+- List EVERY source system in the demo spec (`## Architecture`, or the Phase 1 research brief)
 - Use correct system names and descriptions
 - For EDI: Use document type codes (850, 855, 870, 876), NOT "EDI Partners"
 - Include logos/icons where possible
