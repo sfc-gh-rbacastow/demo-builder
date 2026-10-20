@@ -3,8 +3,8 @@
 Data quality testing is the MOST IMPORTANT task in the demo build. The threshold for acceptance is very high.
 
 Where the tests run:
-- **Default path (GOLD generated directly):** once, against the GOLD tables in Step 3.4.
-- **RAW→GOLD transforms path:** against RAW in Step 2.4, then the same query set against GOLD in Step 3.4.
+- **Default path (GOLD generated directly):** once, against the GOLD tables in Step 3.4 (`transform-govern`).
+- **RAW→GOLD transforms path:** against RAW in Step 2.4 (`generate-data`), then the same query set against GOLD in Step 3.4 (`transform-govern`).
 
 Test tiers, selected at intake:
 - **full** (default): every test in this file. Each section below is tagged `[core]` or `[full]`; the full tier runs both.

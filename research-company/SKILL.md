@@ -1,8 +1,12 @@
 ---
 name: research-company
-description: "Child of demo-builder. Research a company and summarize how Snowflake fits their business, including business units and personas to target. Use when: user names a company and wants a profile, industry context, competitive landscape, or Snowflake positioning, or demo-builder runs it as a background step after intake. Triggers: research company, company research, company overview, prospect research, account research, company profile, tell me about [company], how does Snowflake fit [company], industry pain points, competitive landscape, what does [company] do, prep for meeting, discovery prep, account planning."
+description: "Child of demo-builder (Phase 1). Runs standalone given a demo spec .md path, or interactively given a company name. Research a company and summarize how Snowflake fits their business, including business units and personas to target. Use when: user names a company and wants a profile, industry context, competitive landscape, or Snowflake positioning, or demo-builder runs it as a background step after intake. Triggers: research company, company research, company overview, prospect research, account research, company profile, tell me about [company], how does Snowflake fit [company], industry pain points, competitive landscape, what does [company] do, prep for meeting, discovery prep, account planning."
 parent_skill: demo-builder
 ---
+
+Requires: spec `## Intake` (company, focus). Interactive use needs only a company name.
+Produces: `{workdir}/research-{company}.md` brief, the selected domain and use case; fills `pending-research` values in `## Branding`, `## Architecture` and `## Personas & questions`; writes `### Phase 1: Research & discovery`.
+Standalone: point me at a demo spec .md, or just name a company.
 
 # Company Research
 
@@ -17,7 +21,7 @@ SE pre-engagement research skill. Given a company name, build a comprehensive pr
 
 ### Non-interactive mode (when run by demo-builder)
 
-When invoked by `demo-builder` as a background subagent, skip the Step 1 prompt and the Stopping Points: do not ask the user anything. Use the company name you were given, run the research, and write the brief to the path you were given. Return the file path when done.
+When invoked by `demo-builder` (or given a demo spec), skip the Step 1 prompt and the Stopping Points: do not ask the user anything. Read the company from the spec, run the research, write the brief to `{workdir}/research-{company}.md`, run the Discovery steps below, then update the spec. Return the file path when done.
 
 ### Step 1: Get Company Name
 
@@ -162,3 +166,53 @@ Links to key sources used in the research.
 - Job postings are often the best public signal for a company's technology stack, data maturity, and strategic priorities. Prioritize this source for tech landscape.
 - If the user asks follow-up questions about the company, answer from the research already gathered before running new searches.
 - Discovery questions should be specific to findings, not boilerplate. If research reveals they use Databricks, ask about their experience with it. If they recently acquired a company, ask about data integration challenges.
+
+## Discovery & use case (demo-builder Phase 1)
+
+Run after the brief is written, when part of demo-builder.
+
+
+*Scratch path only — skipped for BYO.*
+
+**Goal:** Understand the customer, their data landscape, and define the demo use case.
+
+### Step D1.1: Locate source materials (only if a docs folder is open)
+
+Run Steps D1.1-D1.2 only if the user has an active folder open in the editor that contains source documents. Otherwise skip Steps D1.1-D1.2 and rely on the research brief. If a folder is open, scan it for:
+- Meeting transcripts, call notes, discovery docs
+- Architecture diagrams (PNG, PDF, PPT)
+- Data dictionaries, ERDs, schema docs
+- Competitor/market research
+
+Do not stop to ask where documents live.
+
+### Step D1.2: Analyze documents (only if Step D1.1 found documents)
+
+Read all available documents. Extract:
+
+| Category | What to capture |
+|----------|----------------|
+| **Company profile** | Industry, size, PE/public, HQ, key brands/products |
+| **Current data stack** | ERP, CRM, planning tools, BI tools, iPaaS, cloud provider |
+| **Pain points** | Manual processes, data silos, forecast accuracy, governance gaps |
+| **Source systems** | Every system that generates data they care about |
+| **Use case** | The primary demo narrative (demand forecasting, customer 360, supply chain, etc.) |
+| **Governance needs** | PII, financial data, RBAC requirements — assume masking is always needed |
+
+### Step D1.2b: Data domain
+
+The business area to model comes from the spec's `## Intake` Focus. Do not ask again here. If Focus is left at its default (single business line, or the user named the domain), use the domain implied by the user's request and the research brief.
+
+The domain shapes everything downstream: schema design, data generation, semantic view metrics, and agent personas.
+
+### Step D1.3: Echo the use case
+
+State the selected data domain and proposed use case in one short block, and write it to the outputs. No stop here; the intake form already covered it.
+
+### Outputs (write to `### Phase 1: Research & discovery`)
+
+- Status: done / failed
+- Files: the research brief path
+- Notes: selected domain, use case summary, personas, key source systems, brand colors and logo found
+- Replace any `pending-research` values in `## Branding`, `## Architecture` and `## Personas & questions` with what the research found
+

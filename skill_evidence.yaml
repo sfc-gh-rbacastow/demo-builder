@@ -19,7 +19,10 @@ customer_impact:
 evidence_links: []
 
 notes: |
-  Parent skill with child skills: research-company, build-ai-layer, build-demo-app.
+  Thin orchestrator with one child skill per phase: research-company (1), generate-data (2),
+  transform-govern (3), build-ml (4), build-ai-layer (5), build-architecture (6), build-demo-app (7).
+  Shared files in shared/: demo-spec.md (markdown handoff spec), conventions.md, sql-runbook.md,
+  data-testing.md, byo-introspection.md.
   Two entry paths: build from scratch (synthetic data) or bring your own gold-layer databases.
-  assets/app-template/ is a placeholder until a sanitized React template is committed.
+  build-demo-app/assets/app-template/ is a placeholder until a sanitized React template is committed.
   Confirm co-authors (React template and architecture patterns originated with sfc-gh-khatzopoulos) before review.

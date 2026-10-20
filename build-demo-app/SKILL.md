@@ -1,17 +1,21 @@
 ---
 name: build-demo-app
-description: "Child of demo-builder. Build and deploy a branded React (Next.js) demo app with a Cortex Agent chatbot to Snowflake App Runtime, then generate current/future-state architecture diagrams. Use when: demo-builder reaches Phases 6-7, or user has agents ready and wants the demo app or diagrams. Triggers: demo app, build demo app, branded demo app, demo architecture diagram."
+description: "Child of demo-builder (Phase 7, the last build step). Build and deploy a branded React (Next.js) demo app with a Cortex Agent chatbot to Snowflake App Runtime. Runs standalone given a demo spec .md path. Use when: demo-builder reaches Phase 7, or user has agents ready and wants the demo app. Triggers: demo app, build demo app, branded demo app."
 parent_skill: demo-builder
 ---
 
-# Build Demo App (demo-builder Phases 6-7)
+Requires: spec `## Environment`, `## App`, `## Branding`, `### Phase 5: AI layer` (agent FQNs), GOLD tables (`### Phase 2`/`### Phase 3`, or `### Phase 0` for BYO), and `### Phase 6` done or skipped. Uses `### Phase 7a: App scaffold (background)` if present; if 7a is missing or failed, scaffolds itself.
+Produces: API routes wired to the agents, the build, the deployed app URL. Writes `### Phase 7: Demo app` and appends `-- Phase 7` SQL/commands to the log.
+Standalone: point me at a demo spec .md.
 
-Deploy a branded React app to Snowflake App Runtime and produce architecture diagrams.
+# Build Demo App (demo-builder Phase 7)
+
+Deploy a branded React app to Snowflake App Runtime. This is the last build step.
 
 ## When to Use
 
 - Invoked by `demo-builder` after `build-ai-layer` completes
-- User already has a semantic view and agents and wants the app or diagrams only
+- User already has a semantic view and agents and wants the app only
 
 ## Prerequisites
 
@@ -20,38 +24,42 @@ Deploy a branded React app to Snowflake App Runtime and produce architecture dia
 - Customer name, warehouse, active Snowflake connection
 - Snow CLI v3.27.0 (`snow --version`) and Node.js
 
-**Load** `../references/react-app-patterns.md` for Phase 6 and `../references/architecture-html.md` for Phase 7.
+**Load** `references/react-app-patterns.md`.
 
-**Background work may already be done.** When invoked by `demo-builder`, background subagents may already have scaffolded and branded the app (Steps 6.1-6.2) and written the architecture HTML (Phase 7). Check `{workdir}/app` and the architecture HTML files before redoing either; collect those subagents' output with `agent_output` first.
+**Order is fixed:** Phase 6 architecture diagrams finish first, the app is last. The scaffold and branding (Steps 7.1-7.2) may already exist from the background subagent `demo-builder` launched at intake: check `### Phase 7a` in the spec and `{workdir}/app` first. Routes, agent wiring and deploy (7.3-7.5) are never done in the background.
 
 ## Workflow
 
-### Step 6.1: Scaffold from template
+### Phase 7: React app (last build step)
 
-Skip if `{workdir}/app` already exists from the background scaffold.
+Start only after Phase 6 is complete (or Architecture diagrams = OFF). The app is the last thing built; nothing else waits on it.
 
-Copy `<SKILL_DIR>/../assets/app-template/` to the customer's project folder. It provides Next.js + React + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, charts, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
+### Step 7.1: Scaffold from template (done in background as Phase 7a if possible)
+
+Skip if `### Phase 7a` shows Status done and `{workdir}/app` exists.
+
+Copy `<SKILL_DIR>/assets/app-template/` (or the template named in `## App`) to the customer's project folder. It provides Next.js + React + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, charts, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
 
 If `assets/app-template/` contains only its README (not yet populated), stop and tell the user. Do not rewrite `chat-sidebar.tsx` from scratch without their explicit agreement.
 
-### Step 6.2: Brand the app
+### Step 7.2: Brand the app (done in background as Phase 7a if possible)
 
-Web search for the customer's 2-3 brand colors and a transparent logo, and save the logo to `public/`. Update:
+Use the colors, logo and tone in `## Branding` and the title in `## App`. If a value is `pending-research`, read the research brief; otherwise use the defaults in `../shared/conventions.md`. Save the logo to `public/`. Update:
 - `app/globals.css` — brand CSS variables
 - `lib/constants.ts` — `APP_TITLE`, `LOGO_SRC`, `CHART_COLORS`
 - `public/` — logo and favicon
 - `app/layout.tsx` — metadata
 
-### Step 6.3: Customize tabs
+### Step 7.3: Customize tabs
 
-Build 2-4 views tied to the persona outcomes, e.g. Dashboard, Forecast (if ML), What-If, Model Performance (if ML), Inventory, Customer Analytics. Each view has a component and an API route.
+Build the tabs listed in `## App` (default Chat + Dashboard + template defaults), tied to the persona outcomes in `## Personas & questions`, e.g. Dashboard, Forecast (if ML), What-If, Model Performance (if ML), Inventory, Customer Analytics. Each view has a component and an API route.
 
-### Step 6.4: Update API routes
+### Step 7.4: Update API routes
 
 - `/api/agent/route.ts` — agent FQN and database references
 - `/api/dashboard/route.ts` and others — SQL against the customer's gold tables
 
-### Step 6.5: Build and deploy
+### Step 7.5: Build and deploy
 
 ```bash
 cd "<project_folder>/<app_folder>" && npm run build && snow app deploy --connection <active_connection>
@@ -61,19 +69,9 @@ Deploy immediately after a successful build and verify yourself that the app loa
 
 No separate stop here. The deployment result goes into the final review below.
 
-### Phase 7: Architecture diagrams
-
-Skip if both files already exist from the background subagent; only regenerate what is missing.
-
-Create two self-contained HTML files:
-1. `current-state-architecture.html` — current fragmented landscape with pain points
-2. `future-state-architecture.html` — Snowflake-powered future state showing what was built
-
-Use brand colors, accurate source system names, and only what you know. Include stats bars and AI use-case cards in the future state.
-
 ### Final review
 
-**MANDATORY STOPPING POINT** (the only stop in this skill): First write the setup/teardown runbooks (see the parent's SQL Runbook section). Then present the app URL with the chatbot check result, the two architecture HTML paths, and the runbook paths together, for one final review.
+Write `### Phase 7: Demo app` to the spec (Status, app URL, chatbot check result), then return to `demo-builder`. The orchestrator assembles the runbooks and presents the final review (STOP 3 of 3). When run standalone, present the URL and check result.
 
 ## Troubleshooting
 
@@ -86,11 +84,10 @@ Use brand colors, accurate source system names, and only what you know. Include 
 
 ## Stopping Points
 
-- ✋ Final review: app deployment, architecture diagrams and runbook paths together
+- None in this skill. The final review (STOP 3 of 3) is run by `demo-builder`.
 
 ## Output
 
 - Branded React app deployed to App Runtime (URL)
-- `current-state-architecture.html` and `future-state-architecture.html`
 
-Next: the demo build is complete after the final review.
+Next: return to `demo-builder` for the runbook and final review.

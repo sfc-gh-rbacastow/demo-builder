@@ -1,6 +1,6 @@
 # SQL Runbook Templates
 
-Maintain a running log of every SQL statement executed across all phases, including child skills. Merge the SQL returned by background subagents into the log in execution order. When the workflow completes (or the user stops), write two files:
+Every phase appends each statement it executes to `{workdir}/{customer}_sql_log.sql` under a header `-- Phase N: <name>` (Phase 0 BYO introspection through Phase 7 demo app). Background subagents write their own `-- Phase N` block. No phase relies on conversation memory for the log. When the workflow completes (or the user stops), the orchestrator assembles two files from that log, in phase order:
 
 1. **`{customer}_demo_setup.sql`** — every CREATE, INSERT, CALL in execution order with section headers. Safe to re-run from scratch.
 2. **`{customer}_demo_teardown.sql`** — DROP statements in reverse dependency order. Uncommented and ready to run.

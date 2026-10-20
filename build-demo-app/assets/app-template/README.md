@@ -23,4 +23,4 @@ Replace customer-specific values with `<CUSTOMER>`, `<DB>`, `<AGENT_NAME>` place
 
 ## Until populated
 
-`build-demo-app` falls back to scaffolding from `references/react-app-patterns.md`. The chatbot SSE parser is the highest-risk piece to recreate, so populate this directory before relying on that fallback.
+`build-demo-app` falls back to scaffolding from `build-demo-app/references/react-app-patterns.md`. The chatbot SSE parser is the highest-risk piece to recreate, so populate this directory before relying on that fallback.

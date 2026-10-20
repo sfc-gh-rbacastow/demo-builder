@@ -1,0 +1,156 @@
+---
+name: generate-data
+description: "Child of demo-builder (Phase 2). Create the demo database, schemas and warehouse, design PK/FK-declared tables, and generate realistic synthetic data: directly into GOLD by default, or only into RAW when RAW→GOLD transforms is ticked. Runs standalone given a demo spec .md path. Triggers: demo data generation, generate synthetic demo data, demo tables."
+parent_skill: demo-builder
+---
+
+Requires: spec `## Intake` (transforms flag, SILVER, ML, data_size, history, focus, key source systems), `## Environment`.
+Produces: transforms OFF: GOLD + ANALYTICS schemas with `GOLD.DIM_` / `FACT_` tables loaded. Transforms ON: RAW (+ SILVER schema if ticked) with `RAW.<SOURCE>_` tables loaded and RAW test results; no GOLD objects. Writes `### Phase 2: Data generation` and appends `-- Phase 2` SQL to the log.
+Standalone: point me at a demo spec .md.
+
+# Generate Data (demo-builder Phase 2)
+
+**If transforms = ON, never create objects in the GOLD schema.** (The empty schema from Step 2.1 is allowed; no tables, views or DTs.)
+
+## GOLD build rule (mutually exclusive paths)
+
+- **Default, GOLD-direct (transforms OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs masking + GOLD tests.
+- **Transforms ON (RAW→[SILVER]→GOLD):** generate-data creates ONLY RAW (plus the SILVER schema if ticked) and must NOT create, pre-create or load any GOLD table. transform-govern builds GOLD exclusively via Dynamic Tables (3.1 SILVER if ticked, 3.2 GOLD DTs), then runs masking + GOLD tests.
+- **Both paths:** masking (financial always, PII if ticked or detected) and the GOLD tests apply to GOLD; with transforms ON, masking also covers RAW and SILVER, applied after the DTs are final.
+
+**Goal:** Create the database and realistic synthetic data. By default the data is generated directly into GOLD tables. Only when **RAW→GOLD transforms** is ticked at intake does it land in RAW first.
+
+**Load** `references/data-generation.md` for detailed patterns.
+
+Read the transforms flag, data size, history, focus and key source systems from the spec's `## Intake`, and database/warehouse from `## Environment`. Missing values: use `../shared/conventions.md` and note "defaulted".
+
+### Step 2.1: Create database and schemas
+
+Create RAW only when RAW→GOLD transforms is ticked, SILVER only when SILVER is also ticked, and ML only when ML is ticked.
+
+```sql
+CREATE DATABASE IF NOT EXISTS <CUSTOMER>_DEMO;
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.GOLD;      -- schema only; with transforms ON, no tables in it here
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.ANALYTICS;
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.RAW;      -- only if RAW→GOLD transforms
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.SILVER;   -- only if transforms AND SILVER
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.ML;       -- only if ML
+CREATE WAREHOUSE IF NOT EXISTS <CUSTOMER>_WH WITH WAREHOUSE_SIZE = 'MEDIUM' AUTO_SUSPEND = 120 AUTO_RESUME = TRUE;
+```
+
+### Step 2.2: Design tables
+
+**Default path (transforms OFF):** design the GOLD model directly. These are the tables the semantic view and agents will query.
+- Dimensions: `GOLD.DIM_<ENTITY>` (e.g. `GOLD.DIM_CUSTOMER`, `GOLD.DIM_PRODUCT`, `GOLD.DIM_DATE`)
+- Facts: `GOLD.FACT_<PROCESS>` (e.g. `GOLD.FACT_SALES`, `GOLD.FACT_ORDERS`), including the computed metrics (margins, net revenue, rates) as columns
+- Aggregates: weekly/monthly rollups only if the semantic view needs them
+
+**Transforms path (transforms ON):** design source-shaped RAW tables, named `RAW.<SOURCE_NAME>_<TABLE_NAME>` (e.g. `RAW.NETSUITE_CUSTOMERS`, `RAW.SALESFORCE_OPPORTUNITIES`), mirroring what each source system in the spec (Intake key source systems, or the Phase 1 research brief) would produce. GOLD is built from them in transform-govern Step 3.2. **Do not create any GOLD table on this path.**
+
+On either path, use web search to find:
+- Real product names, SKUs, brands for the customer
+- Real customer/retailer names in their industry
+- Real vendor/supplier names
+- Realistic pricing, volumes, geographic distribution
+- Industry-specific data patterns (seasonality, cycles)
+
+**Always declare PRIMARY KEY and FOREIGN KEY constraints** on every table. Snowflake doesn't enforce them, but they serve as metadata that `SHOW PRIMARY KEYS` / `SHOW IMPORTED KEYS` can surface. This enables:
+- The BYO path's introspection to work identically on scratch-built data
+- Semantic view creation tools (FastGen) to auto-discover joins
+- The ontology-stack-builder skill to map relationships automatically
+
+Example (default path):
+```sql
+CREATE TABLE GOLD.DIM_CUSTOMER (
+    CUSTOMER_ID INT PRIMARY KEY,
+    CUSTOMER_NAME VARCHAR,
+    REGION_ID INT REFERENCES GOLD.DIM_REGION(REGION_ID),
+    SEGMENT VARCHAR,
+    CREATED_DATE DATE
+);
+
+CREATE TABLE GOLD.FACT_OPPORTUNITIES (
+    OPPORTUNITY_ID INT PRIMARY KEY,
+    CUSTOMER_ID INT REFERENCES GOLD.DIM_CUSTOMER(CUSTOMER_ID),
+    PRODUCT_ID INT REFERENCES GOLD.DIM_PRODUCT(PRODUCT_ID),
+    AMOUNT NUMBER(12,2),
+    CLOSE_DATE DATE,
+    STAGE VARCHAR
+);
+```
+
+Create all dimension tables in one batch first (they have no FKs), then all fact tables in one batch. Issue the independent CREATE/INSERT statements back-to-back, without commentary between tables.
+
+### Step 2.3: Generate data
+
+Generate 2-3 years of history. Scale row counts based on the `data_size` input (see `references/data-generation.md` for the sizing table). Key principles:
+- **Realistic volume**: Enough rows to feel real. Use the `data_size` setting — `medium` (default) produces 20-100 dimension rows and 50K-200K fact rows.
+- **Realistic values**: Use real product names from customer's website. Real retailer/customer names. Real geographic locations matching their distribution.
+- **Realistic patterns**: Seasonality (holidays, weather), growth trends, promotional spikes, weekday/weekend patterns.
+- **Referential integrity**: All FKs must resolve. All IDs must be consistent across tables.
+- **Data quality tells a story**: The data should support the demo narrative. If showing forecast improvement, actual demand should have patterns an ML model can learn.
+
+Use pure SQL with GENERATOR, UNIFORM, HASH for deterministic synthetic data. Web search to find real product catalogs, customer lists, etc.
+
+#### Data coherence for agent viability
+
+The generated data must produce **coherent, joinable results** that a Cortex Agent can surface as meaningful answers. This means:
+
+1. **FK integrity is non-negotiable:** Every FK value in a fact table MUST reference an existing PK in the parent dimension. Use subqueries to get actual max PK values: `UNIFORM(1, (SELECT COUNT(*) FROM dim_table)::INT, RANDOM())`
+2. **Dimension coverage:** Every dimension value should appear in at least some fact rows. Avoid generating 100 products but only referencing 5 of them in orders.
+3. **Realistic distributions, not uniform noise:** Revenue should cluster around a realistic mean with outliers. Time-series data should show trends or seasonality. Use HASH-based deterministic patterns (see data-generation.md) rather than pure UNIFORM for key metrics.
+4. **Cross-table consistency:** If a customer has a "premium" tier, their order values should skew higher. If a store is in a large metro, it should have more transactions. Build these correlations into the generation logic.
+5. **Pre-validate agent-answerable questions:** Before moving on, mentally trace 3-5 questions the agent will need to answer and confirm the data can produce non-trivial results for each.
+
+### Step 2.4: Test RAW data quality (only if RAW→GOLD transforms selected)
+
+**Only if RAW→GOLD transforms was ticked at intake; otherwise skip this step.** On the default path, the data lives in GOLD and is tested once, in transform-govern Step 3.4.
+
+**Load** `../shared/data-testing.md` for the testing checklist.
+
+Data quality is the highest-priority concern of the build. Synthetic data that looks uniform, unrealistic, or has distribution problems will destroy demo credibility.
+
+Run the selected test tier from `../shared/data-testing.md`:
+- **full** (default): the entire checklist, 20+ queries.
+- **core** (if "Full data-test suite" was unticked): the core block only, about 10 queries in one pass (FK orphans = 0, row counts, P10/P50/P90 + CV on the top 3 measures, monthly seasonality, 3-5 agent-readiness questions).
+
+The full tier covers:
+
+**Distribution tests (non-uniformity is critical):**
+1. Check that values have realistic variance — NOT uniform distributions. Revenue should have outliers, occupancy should vary by community, costs should cluster differently by region.
+2. Verify standard deviations, percentile distributions (P10/P25/P50/P75/P90), and coefficient of variation for all key numeric columns.
+3. Check that categorical columns have realistic skew (not all values equally distributed).
+
+**Referential integrity:**
+4. All FK joins produce zero orphans.
+5. Cross-table consistency (IDs match, dates align).
+
+**Time series tests:**
+6. Verify seasonality patterns (monthly/quarterly variation, not flat).
+7. Check for year-over-year growth trends.
+8. Ensure no date gaps.
+
+**Business logic tests:**
+9. Key ratios are within industry norms (margins, occupancy rates, staffing ratios, conversion rates).
+10. Computed columns are mathematically correct.
+11. Rates and prices follow the right hierarchy (e.g., memory care > assisted > independent).
+
+**Volume and coverage:**
+12. Row counts match expectations per table.
+13. Geographic distribution matches the customer's real footprint.
+14. All dimension values are well-represented in fact tables.
+
+**Agent readiness check:**
+15. Run 3-5 representative natural-language questions as SQL against the data. These are the questions the agent will eventually need to answer. Confirm each returns meaningful, non-empty, non-uniform results. If a question returns all NULLs, all zeros, or identical rows, fix the data generation before proceeding.
+
+Keep this query set: write it to `{workdir}/{customer}_test_queries.sql` and record the path in the outputs; transform-govern Step 3.4 reruns it against GOLD.
+
+Show the results inline and continue. Do not stop for review. If a test fails, fix the generation, re-test, and report what you fixed; stop only if a failure can't be fixed without the user's input.
+
+## Outputs (write to `### Phase 2: Data generation`)
+
+- Status: done / failed
+- Schemas created; tables created (FQNs) with row counts
+- GOLD tables created: N (transforms OFF) or **0** (transforms ON; verify with `SHOW TABLES IN SCHEMA <DB>.GOLD` returning nothing)
+- Test results summary (Step 2.4, transforms ON) and the path to the saved test query set
+- Any values taken as "defaulted"
