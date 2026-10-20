@@ -5,7 +5,7 @@
 Every demo gets:
 1. An analyst role with masked access
 2. Two masking policies (number + percent)
-3. Policies applied to ALL layers (RAW through GOLD)
+3. Policies applied to GOLD; also to RAW and SILVER when those layers exist (transforms path)
 
 ## Role Setup
 
@@ -20,17 +20,18 @@ GRANT USAGE ON DATABASE <DB> TO ROLE <CUSTOMER>_ANALYST;
 GRANT USAGE ON WAREHOUSE <WH> TO ROLE <CUSTOMER>_ANALYST;
 GRANT USAGE ON SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
 GRANT USAGE ON SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;
+GRANT USAGE ON SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;         -- only if ML
 
--- Table access
+-- Table access (GOLD holds plain tables by default; Dynamic Tables exist only with RAW→GOLD transforms.
+-- Keep both grants: the DT grant is harmless when there are none.)
 GRANT SELECT ON ALL DYNAMIC TABLES IN SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
 GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
-GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;
+GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;  -- only if ML
 GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
 GRANT SELECT ON SEMANTIC VIEW <DB>.ANALYTICS.<SV_NAME> TO ROLE <CUSTOMER>_ANALYST;
 ```
 
-Note: Do NOT grant access to RAW or SILVER schemas. Analyst role should only see GOLD+.
+Note: Do NOT grant access to RAW or SILVER schemas (when they exist). Analyst role should only see GOLD+.
 
 ## Masking Policies
 
@@ -74,20 +75,29 @@ CREATE OR REPLACE MASKING POLICY <DB>.GOLD.MASK_PII_STRING AS (val VARCHAR)
 | **PII** | EMAIL, PHONE, SSN, CREDIT_CARD | MASK_PII_STRING |
 | **Credit/Financial** | CREDIT_LIMIT, ANNUAL_REVENUE | MASK_FINANCIAL_NUMBER |
 
-### Apply to ALL layers
+### Apply to every layer that exists
 
-This is important — apply masking to RAW, SILVER (if exists), and GOLD:
+Financial policies (MASK_FINANCIAL_NUMBER / MASK_FINANCIAL_PERCENT) always. MASK_PII_STRING only if PII masking was ticked at intake or PII columns were generated.
+
+Default path: GOLD holds plain tables, so use `ALTER TABLE`:
 
 ```sql
--- RAW layer
+ALTER TABLE <DB>.GOLD.<TABLE> MODIFY COLUMN <COL>
+  SET MASKING POLICY <DB>.GOLD.MASK_FINANCIAL_NUMBER;
+```
+
+Transforms path: also mask RAW and SILVER, and use `ALTER DYNAMIC TABLE` for DTs. Apply after the DTs are final — `CREATE OR REPLACE DYNAMIC TABLE` drops the policies.
+
+```sql
+-- RAW layer (transforms only)
 ALTER TABLE <DB>.RAW.<TABLE> MODIFY COLUMN <COL> 
   SET MASKING POLICY <DB>.GOLD.MASK_FINANCIAL_NUMBER;
 
--- SILVER layer (if exists — note: DTs support masking policies)
+-- SILVER layer (transforms + SILVER only — note: DTs support masking policies)
 ALTER DYNAMIC TABLE <DB>.SILVER.<TABLE> MODIFY COLUMN <COL> 
   SET MASKING POLICY <DB>.GOLD.MASK_FINANCIAL_NUMBER;
 
--- GOLD layer
+-- GOLD layer (Dynamic Tables, transforms only)
 ALTER DYNAMIC TABLE <DB>.GOLD.<TABLE> MODIFY COLUMN <COL> 
   SET MASKING POLICY <DB>.GOLD.MASK_FINANCIAL_NUMBER;
 ```
@@ -98,7 +108,7 @@ After applying all policies, verify:
 
 ```sql
 -- Check what's masked
-DESCRIBE TABLE <DB>.RAW.<TABLE>;
+DESCRIBE TABLE <DB>.GOLD.<TABLE>;   -- and RAW/SILVER tables if they exist
 -- Look for 'policy name' column in output
 
 -- Test as analyst

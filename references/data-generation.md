@@ -2,7 +2,12 @@
 
 ## Naming Convention
 
-RAW tables: `RAW.<SOURCE_NAME>_<TABLE_NAME>`
+**Default path:** data is generated directly into GOLD.
+- Dimensions: `GOLD.DIM_<ENTITY>` (e.g. `GOLD.DIM_CUSTOMER`, `GOLD.DIM_PRODUCT`, `GOLD.DIM_DATE`)
+- Facts: `GOLD.FACT_<EVENT>` (e.g. `GOLD.FACT_SALES`, `GOLD.FACT_INVENTORY_SNAPSHOT`)
+- Aggregates (optional): `GOLD.AGG_<GRAIN>_<SUBJECT>`, only if the semantic view needs them
+
+**Only if RAW→GOLD transforms:** source-shaped RAW tables, `RAW.<SOURCE_NAME>_<TABLE_NAME>`. Use the source systems below to name them; on the default path, use them only to make column names and values realistic.
 
 | Source System | Example Tables |
 |--------------|---------------|
@@ -68,13 +73,32 @@ base * (1 + 0.05 * DATEDIFF('year', '2024-01-01', date_col))  -- 5% annual growt
 ```
 
 ### Cross-join pattern for generating fact data
+`<SCHEMA>` = GOLD by default, RAW if transforms.
 ```sql
-INSERT INTO RAW.<TABLE>
+INSERT INTO <SCHEMA>.<TABLE>
 SELECT ...
 FROM (SELECT DISTINCT snapshot_date FROM existing_dates) d
 CROSS JOIN (SELECT item_id FROM items) p
 CROSS JOIN (SELECT warehouse_id FROM warehouses WHERE type = 'Distribution') w
 ```
+
+### Computed columns at generation time (default path)
+On the default path no Dynamic Table derives metrics, so write them as columns in the same INSERT that generates the base values. Compute from the generated values, not independently, so they stay consistent:
+
+```sql
+INSERT INTO GOLD.FACT_SALES (..., GROSS_AMOUNT, DISCOUNT_AMOUNT, NET_REVENUE, COGS, GROSS_MARGIN, GROSS_MARGIN_PCT)
+SELECT ...,
+  qty * unit_price                                   AS gross_amount,
+  qty * unit_price * discount_pct                    AS discount_amount,
+  qty * unit_price * (1 - discount_pct)              AS net_revenue,
+  qty * unit_cost                                    AS cogs,
+  qty * (unit_price * (1 - discount_pct) - unit_cost) AS gross_margin,
+  ROUND((unit_price * (1 - discount_pct) - unit_cost)
+        / NULLIF(unit_price * (1 - discount_pct), 0) * 100, 2) AS gross_margin_pct
+FROM (SELECT ..., <generated qty, unit_price, unit_cost, discount_pct> FROM ...) base;
+```
+
+Rates (fill rate, on-time %, utilization) follow the same rule: generate numerator and denominator, then derive the rate in the outer SELECT.
 
 ### Lot number / ID format patterns
 Match industry conventions:
@@ -85,51 +109,51 @@ Match industry conventions:
 
 ## Data Quality Validation Queries
 
-Run ALL of these before proceeding:
+Run ALL of these before proceeding. `<SCHEMA>` = GOLD by default, RAW if transforms.
 
 ```sql
 -- 1. Revenue sanity check
 SELECT EXTRACT(YEAR FROM order_date) as yr, 
   ROUND(SUM(line_amount)/1e6, 1) as revenue_M
-FROM RAW.<SALES_LINES> GROUP BY 1 ORDER BY 1;
+FROM <SCHEMA>.<SALES_LINES> GROUP BY 1 ORDER BY 1;
 
 -- 2. Margin check (must be positive, realistic %)
 SELECT AVG(margin_pct), MIN(margin_pct), MAX(margin_pct) 
 FROM (SELECT (price - cost) / NULLIF(price, 0) * 100 as margin_pct FROM ...);
 
 -- 3. Referential integrity
-SELECT COUNT(*) as orphans FROM RAW.<FACT> f 
-LEFT JOIN RAW.<DIM> d ON f.key = d.key WHERE d.key IS NULL;
+SELECT COUNT(*) as orphans FROM <SCHEMA>.<FACT> f 
+LEFT JOIN <SCHEMA>.<DIM> d ON f.key = d.key WHERE d.key IS NULL;
 
 -- 4. Date coverage (no gaps)
 SELECT MIN(date_col), MAX(date_col), COUNT(DISTINCT date_col), 
   DATEDIFF('day', MIN(date_col), MAX(date_col)) as expected_days
-FROM RAW.<TABLE>;
+FROM <SCHEMA>.<TABLE>;
 
 -- 5. Distribution check
 SELECT column, COUNT(*), COUNT(DISTINCT column), 
   MIN(column), MAX(column), AVG(column)
-FROM RAW.<TABLE> GROUP BY 1;
+FROM <SCHEMA>.<TABLE> GROUP BY 1;
 
 -- 6. Volume by segment (realistic distribution)
 SELECT segment_col, COUNT(*), ROUND(COUNT(*) * 100.0 / SUM(COUNT(*)) OVER(), 1) as pct
-FROM RAW.<TABLE> GROUP BY 1 ORDER BY 2 DESC;
+FROM <SCHEMA>.<TABLE> GROUP BY 1 ORDER BY 2 DESC;
 
 -- 7. Seasonality check
 SELECT MONTH(date_col) as mo, SUM(qty) as total
-FROM RAW.<TABLE> GROUP BY 1 ORDER BY 1;
+FROM <SCHEMA>.<TABLE> GROUP BY 1 ORDER BY 1;
 
 -- 8. Growth trend
 SELECT DATE_TRUNC('quarter', date_col) as qtr, SUM(revenue) 
-FROM RAW.<TABLE> GROUP BY 1 ORDER BY 1;
+FROM <SCHEMA>.<TABLE> GROUP BY 1 ORDER BY 1;
 
 -- 9. NULL check
 SELECT column_name, COUNT(*) - COUNT(column_name) as nulls, 
   ROUND((COUNT(*) - COUNT(column_name)) * 100.0 / COUNT(*), 1) as null_pct
-FROM RAW.<TABLE>;
+FROM <SCHEMA>.<TABLE>;
 
 -- 10. Duplicate check
-SELECT key_col, COUNT(*) FROM RAW.<TABLE> GROUP BY 1 HAVING COUNT(*) > 1;
+SELECT key_col, COUNT(*) FROM <SCHEMA>.<TABLE> GROUP BY 1 HAVING COUNT(*) > 1;
 ```
 
 ## Unstructured Data for Search Service
