@@ -27,7 +27,7 @@ This parent skill runs Step 0 and Phases 1-4, then hands off to child skills. Lo
 | `references/governance-patterns.md` | Masking policies, roles | Phase 3 |
 | `references/ml-patterns.md` | Feature Store, Model Registry, predictions | Phase 4 |
 | `build-ai-layer/SKILL.md` | Semantic view, Cortex Search, agents | Phase 5 |
-| `build-demo-app/SKILL.md` | React app and architecture diagrams | Phases 6-7 |
+| `build-demo-app/SKILL.md` | Architecture diagrams (Phase 6), then React app (Phase 7, last) | Phases 6-7 |
 | `references/sql-runbook.md` | Setup/teardown runbook templates | Throughout; write at the end |
 
 ## Execution Model (MANDATORY)
@@ -35,14 +35,14 @@ This parent skill runs Step 0 and Phases 1-4, then hands off to child skills. Lo
 You MUST parallelize. Immediately after the intake form is answered, and BEFORE running any DDL, launch these with the `task` tool using `run_in_background: true` in a SINGLE message:
 
 1. `general-purpose` — (only if Company research = ON) "Run the research-company workflow for {company} in non-interactive mode. Write the brief to {workdir}/research-{company}.md. Do not ask the user questions; use defaults."
-2. `general-purpose` — (only if React app = ON) "Scaffold and brand the React app per build-demo-app Steps 6.1-6.2 for {company}, colors {brand_colors}. Do NOT deploy or wire API routes. Write to {workdir}/app/."
-3. `general-purpose` — (only if Architecture diagrams = ON) "Produce current/future-state architecture HTML per references/architecture-html.md using {workdir}/research-{company}.md when it exists; poll for it up to 10 minutes, then proceed with intake context only."
+2. `general-purpose` — (only if Architecture diagrams = ON) "Produce current/future-state architecture HTML per references/architecture-html.md using {workdir}/research-{company}.md when it exists; poll for it up to 10 minutes, then proceed with intake context only."
 
 After facts are loaded (Step 2.3), launch in background:
-4. `general-purpose` — (only if Cortex Search = ON) "Generate unstructured documents for Cortex Search per build-ai-layer Step 5.2 using tables in {db}.GOLD ({db}.RAW if RAW→GOLD transforms is selected). Stage them; do not create the search service."
+3. `general-purpose` — (only if Cortex Search = ON) "Generate unstructured documents for Cortex Search per build-ai-layer Step 5.2 using tables in {db}.GOLD ({db}.RAW if RAW→GOLD transforms is selected). Stage them; do not create the search service."
 
 Rules:
-- Do NOT wait on background agents unless their output is the next step on the critical path. Collect with `agent_output` only at the join points (Search service creation, app deploy, final summary).
+- Do NOT wait on background agents unless their output is the next step on the critical path. Collect with `agent_output` only at the join points (Search service creation, Phase 6 architecture, final summary).
+- The React app is NOT started in the background. It is built in Phase 7, after the architecture diagrams are done, as the last build step.
 - Subagents do NOT inherit this skill. Every brief must include: company, database, warehouse, workdir, the relevant reference file path, and "do not ask the user questions".
 - Never run two subagents that write to the same Snowflake object or the same file path.
 - Every subagent must return the SQL it executed so the runbook stays complete.
@@ -65,8 +65,8 @@ Collect these in the single intake form (Step 0). Skip anything already answered
 | Company research | No | ON | Runs `research-company` as a background subagent |
 | Cortex Search | No | ON | Generated documents + search service |
 | Role-scoped agent | No | ON (1) | In addition to the general agent; 0 allowed |
-| React app | No | ON | Phase 6 |
-| Architecture diagrams | No | ON | Phase 7, background subagent |
+| Architecture diagrams | No | ON | Phase 6, background subagent from intake; must finish before the app |
+| React app | No | ON | Phase 7, the last build step |
 | ML pipeline | No | OFF | Phase 4 |
 | RAW→GOLD transforms | No | OFF | When ON: data lands in RAW, then RAW tests (2.4) and GOLD Dynamic Tables (3.2). When OFF: data is generated directly into GOLD tables |
 | SILVER layer | No | OFF | Only applies when RAW→GOLD transforms is ON |
@@ -81,8 +81,7 @@ Default path (RAW→GOLD transforms OFF). `[bg]` = background subagent, off the 
 ```
 Step 0: Intake (single form)                     STOP 1 of 3
   ├─► [bg] research-company ──────────┐   (narrative/branding only)
-  ├─► [bg] architecture HTML ◄────────┘   (Phase 7; needs intake + research)
-  ├─► [bg] app scaffold + branding         (Steps 6.1-6.2)
+  ├─► [bg] architecture HTML ◄────────┘   (Phase 6; needs intake + research)
   ├─► [BYO] Step 0.2 introspect → skip to Phase 5
   └─► Phase 1: Discovery (only if a docs folder is open)
         └─► 2.1 DB/schemas/WH (no RAW/SILVER schemas)
@@ -92,8 +91,9 @@ Step 0: Intake (single form)                     STOP 1 of 3
                           └─► (Phase 4 ML, if ticked)
                                 └─► Phase 5: SV + agents proposal  STOP 2 of 3
                                       └─► SV ─► Search service ─► agents
-                                            └─► Phase 6 app routes + deploy
-                                                  └─► runbook + final review   STOP 3 of 3
+                                            └─► Phase 6 architecture HTML (join the [bg] agent)
+                                                  └─► Phase 7 React app: scaffold, brand, routes, deploy (last)
+                                                        └─► runbook + final review   STOP 3 of 3
 ```
 
 Transforms branch (RAW→GOLD transforms ON) replaces the segment between 2.1 and 3.3:
@@ -120,8 +120,8 @@ Make ONE `ask_user_question` call. Skip any question already answered in the use
   - [x] Company research (background)
   - [x] Cortex Search over generated docs
   - [x] Role-scoped agent (1)
-  - [x] React app
   - [x] Architecture diagrams
+  - [x] React app
   - [ ] ML pipeline (Feature Store + Model Registry)
   - [ ] RAW→GOLD transforms (RAW layer + dynamic tables + RAW tests; default = generate GOLD directly)
   - [ ] SILVER layer (only applies if RAW→GOLD transforms is ticked)
@@ -472,9 +472,9 @@ Do NOT proceed to Phase 5 until ML output is validated.
 
 **Load and follow** `build-ai-layer/SKILL.md`. Pass it the session context: database(s), table classification, FK graph, existing semantic view metadata, personas, target outcomes, customer name, and warehouse.
 
-## Phases 6-7: React App + Architecture Diagrams
+## Phases 6-7: Architecture Diagrams, then React App
 
-**Load and follow** `build-demo-app/SKILL.md` once agents are created and tested.
+**Load and follow** `build-demo-app/SKILL.md` once agents are created and tested. Phase 6 (architecture HTML) completes before Phase 7 (React app); the app is the last build step.
 
 ---
 
@@ -496,7 +496,7 @@ Three stops, no more:
 
 - ✋ Step 0.1: intake form (path, data size, components, focus)
 - ✋ Step 5.1a: combined semantic view design + agent proposal (`build-ai-layer`)
-- ✋ Final review: app deployment, architecture diagrams and runbook paths together (`build-demo-app` Step 6.5 / Phase 7)
+- ✋ Final review: app deployment, architecture diagrams and runbook paths together (`build-demo-app` Final review)
 
 Everything else shows its results inline and continues. Stop early only if a test fails and can't be fixed without the user's input.
 
@@ -512,8 +512,8 @@ The BYO path produces items 6-12. The scratch path produces all items selected a
 6. Semantic view with 20+ VQRs
 7. Cortex Search service over unstructured content (if selected)
 8. General Cortex Agent plus a role-scoped agent if selected, each with sample questions
-9. Branded React app deployed to App Runtime (if selected)
-10. Current-state and future-state architecture HTML diagrams (if selected)
+9. Current-state and future-state architecture HTML diagrams (if selected)
+10. Branded React app deployed to App Runtime (if selected)
 11. `{customer}_demo_setup.sql` — reproducible setup runbook
 12. `{customer}_demo_teardown.sql` — cleanup script, ready to run
 
