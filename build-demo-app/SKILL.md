@@ -36,7 +36,25 @@ Start after Phase 5 is complete. The app is built and deployed; Phase 6 (archite
 
 ### Step 7.1: Scaffold from template
 
-Copy `<SKILL_DIR>/assets/app-template/` to `{workdir}/app`. It provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
+The app template is shipped as a zip (to stay within the skill catalog's 50-file limit). Unzip it into the working directory:
+
+```bash
+unzip -q <SKILL_DIR>/assets/app-template.zip -d {workdir}/app
+```
+
+If `unzip` is not available:
+
+```python
+import zipfile, pathlib
+zipfile.ZipFile(pathlib.Path('<SKILL_DIR>') / 'assets' / 'app-template.zip').extractall('{workdir}/app')
+```
+
+The template provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
+
+> **Contributors:** to edit the template, unzip it, make changes, and re-zip:
+> ```bash
+> cd /tmp/app-template && zip -r <path-to>/assets/app-template.zip . -x '*/node_modules/*' '*/.next/*'
+> ```
 
 Fill every `<PLACEHOLDER>` in the copied files using values from the demo spec. See `references/react-app-patterns.md` for the full placeholder table. Key files to fill:
 - `app.yml` — `<CUSTOMER_UPPER>`, `<USERNAME>`, `<WAREHOUSE>`, `<APP_TITLE>`, `<APP_DESCRIPTION>`, `<LOGO_FILE>`

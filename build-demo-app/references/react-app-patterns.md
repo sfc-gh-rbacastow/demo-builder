@@ -1,6 +1,6 @@
 # React App Template — Construction Guide
 
-This document explains every file in `assets/app-template/`, what each placeholder means, and how to customize the template for a new customer demo. The template produces a Next.js 16 + React 19 + Tailwind v4 app deployed to Snowflake App Runtime.
+This document explains the files in `assets/app-template.zip`, what each placeholder means, and how to customize the template for a new customer demo. The template is shipped as a zip to stay within the skill catalog's 50-file limit. Unzip it first (see `build-demo-app/SKILL.md` Step 7.1). The template produces a Next.js 16 + React 19 + Tailwind v4 app deployed to Snowflake App Runtime.
 
 ## Placeholder Reference
 
