@@ -65,25 +65,6 @@ Rules:
 - Must-answer questions:
   1. {question} | derived in Phase 5
 
-## Status Tracker
-
-| Phase | Status | Timestamp | Note |
-|---|---|---|---|
-| 0 Intake | done | {ISO} | |
-| 0 Env setup | done | {ISO} | stage created (if snowflake) |
-| 1 Research | pending/running/done/failed/skipped | {ISO} | |
-| 2 Data generation | pending/running/done/failed/skipped | {ISO} | |
-| 3 Transform & govern | pending/running/done/failed/skipped | {ISO} | |
-| 4 ML | pending/running/done/failed/skipped | {ISO} | |
-| 5a Search docs | pending/running/done/failed/skipped | {ISO} | |
-| 5 AI layer | pending/running/done/failed/skipped | {ISO} | |
-| 6 Architecture | pending/running/done/failed/skipped | {ISO} | |
-| 7a App scaffold | pending/running/done/failed/skipped | {ISO} | |
-| 7 Demo app | pending/running/done/failed/skipped | {ISO} | |
-| Final assembly | pending/running/done/failed | {ISO} | |
-
-Update this table on every phase transition (start, done, failed). Show it at every user stop and in the final summary.
-
 ## Phase outputs
 
 ### Phase 0: BYO introspection

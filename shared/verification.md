@@ -35,17 +35,13 @@ grep -rn '<[A-Z][A-Z_]*>' {workdir}/app/ --include='*.ts' --include='*.tsx' --in
 ```
 Any match (except `SNOWFLAKE_SECRET_<NAME>` patterns in snowflake.ts comments) means placeholders were not filled. List each one with file and line.
 
-### 4. Status tracker update
-
-After verification (pass or fail), update the phase's row in `## Status Tracker` with the new status and timestamp. On failure, add the reason in the Note column.
-
 ## Retry logic
 
 When a verification check fails:
 1. Log the failure: which check, what was expected, what was found.
-2. Update the status tracker to `failed` with the reason.
+2. Mark the phase `failed` in its `### Phase N` subsection with the reason.
 3. Redo the phase inline (in the main session, not a background agent).
 4. Re-run verification.
-5. If the retry also fails: stop, show the user the status tracker and the specific failure, and ask how to proceed.
+5. If the retry also fails: stop, show the user the specific failure and ask how to proceed.
 
 Do not retry more than once. Do not silently continue past a failed verification.
