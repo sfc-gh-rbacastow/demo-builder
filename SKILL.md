@@ -22,15 +22,17 @@ Each phase is its own skill. This file only runs intake, launches background wor
 | Phase | Skill | Runs |
 |---|---|---|
 | 0 | `shared/byo-introspection.md` | BYO only |
-| 1 | `research-company/SKILL.md` | if Company research; background |
+| 1 | `research-company/SKILL.md` | if Company research; **inline** (not background) |
 | 2 | `generate-data/SKILL.md` | scratch |
 | 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if transforms |
 | 4 | `build-ml/SKILL.md` | if ML pipeline |
 | 5 | `build-ai-layer/SKILL.md` | always (STOP 2) |
-| 6 | `build-architecture/SKILL.md` | if Architecture diagrams; background from intake |
-| 7 | `build-demo-app/SKILL.md` | if React app; last; 7a scaffold in background |
+| 6 | `build-architecture/SKILL.md` | if Architecture diagrams; background, starts after research |
+| 7 | `build-demo-app/SKILL.md` | if React app; last; 7a scaffold in background after research |
 
 Orchestration rule: before each phase, check that its `Requires:` line is satisfied by the spec. If anything is missing, stop and report it. Never pass context through conversation memory: phases read and write the spec.
+
+After every phase, run the verification gate (`shared/verification.md`). On failure: mark failed in the status tracker, redo the phase once inline, re-verify; if it still fails, stop and tell the user.
 
 ## Step 0: Intake (STOP 1 of 3)
 
@@ -46,36 +48,48 @@ Skip anything already answered in the user's first message. If the user says "de
 
 **Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, current/future architecture HTML, and the app source (zipped) plus the deployed app URL.
 
-Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime` and `Artifact stage`. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary. This is the only stop before Phase 5; no later phase asks for anything intake could have collected.
+Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime`, `Artifact stage`, and the `## Status Tracker` table (all phases set to `pending` except intake which is `done`). Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary. This is the only stop before Phase 5; no later phase asks for anything intake could have collected.
 
-**Environment setup** (immediately after intake, before background launches and Phase 2): if `Runtime: snowflake`, run:
+**Environment setup** (immediately after intake, before Phase 1 and background launches): if `Runtime: snowflake`, run:
 ```sql
 CREATE STAGE IF NOT EXISTS <DB>.PUBLIC.ARTIFACTS
   DIRECTORY = (ENABLE = TRUE)
   ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE')
   COMMENT = 'demo-builder artifacts';
 ```
-Log it under `-- Phase 0: Environment setup` in the SQL log.
+Log it under `-- Phase 0: Environment setup` in the SQL log. Update the status tracker.
 
-BYO: run `shared/byo-introspection.md`, then go to Phase 5.
+## Phase 1: Company Research (INLINE)
+
+If Company research = ON, run `research-company/SKILL.md` **inline in the main session** immediately after intake and environment setup. Do NOT run it as a background agent. This ensures the research brief, brand colors, logo, personas, and source systems are written to the spec before any other phase reads them.
+
+Update the status tracker: `1 Research → running` before starting, `done` or `failed` after.
+
+After research completes and the spec is updated, THEN launch background agents (see Execution Model below).
+
+BYO: run `shared/byo-introspection.md` instead, then go to Phase 5.
 
 ## Execution Model (MANDATORY)
 
-You MUST parallelize. Immediately after intake, and BEFORE running any DDL, launch these with the `task` tool using `run_in_background: true` in a SINGLE message:
+Background agents are launched AFTER Phase 1 research is written to the spec (or skipped). This ensures brand colors, logo, source systems, and personas are available. Background agents must NOT write files — they return their output in their final message, and the main session writes it to `{workdir}`.
 
-1. `general-purpose` — (only if Company research = ON) "Run research-company in non-interactive mode for the demo spec at {spec_path}. Write the brief, fill the pending-research fields and Phase 1 outputs in the spec."
-2. `general-purpose` — (only if Architecture diagrams = ON) "Run build-architecture for the demo spec at {spec_path}. Poll for the research brief up to 10 minutes, then proceed with the spec only. Write Phase 6 outputs."
-3. `general-purpose` — (only if React app = ON) "Run build-demo-app Steps 7.1-7.2 only (scaffold + branding) for the demo spec at {spec_path}. Use pending-research branding once the brief lands, else defaults. No API routes, no agent wiring, no deploy. Write Phase 7a outputs."
+Launch these with the `task` tool using `run_in_background: true` in a SINGLE message:
+
+1. `general-purpose` — (only if Architecture diagrams = ON) "Generate architecture diagrams for the demo spec at {spec_path}. Follow build-architecture/SKILL.md. Return the current-state HTML and future-state HTML as text in your final message. Do NOT write any files. Do not ask the user questions."
+2. `general-purpose` — (only if React app = ON) "Scaffold and brand the demo app per build-demo-app/SKILL.md Steps 7.1-7.2 for the demo spec at {spec_path}. Return a summary of what you filled (files list + placeholder values used) in your final message. Do NOT write any files yourself — only report what needs to be written. Do not ask the user questions."
 
 After Phase 2 loads data, launch in background:
-4. `general-purpose` — (only if Cortex Search = ON) "Generate and stage unstructured documents per build-ai-layer Step 5.2 for the demo spec at {spec_path}, from GOLD (RAW if transforms). Do not create the search service. Write Phase 5a outputs."
+3. `general-purpose` — (only if Cortex Search = ON) "Generate unstructured documents per build-ai-layer/SKILL.md Step 5.2 for the demo spec at {spec_path}, from GOLD (RAW if transforms). Return the document contents in your final message. Do NOT write any files. Do not ask the user questions."
 
 Rules:
-- Do NOT wait on background agents unless their output is the next step. Join with `agent_output` only at: Search service creation (5a), Phase 6 before Phase 7, Phase 7a at Phase 7, final review.
+- **Subagents must NOT write files.** They return output text; the main session writes to disk. This avoids silent failures from lost file-tool access in background agents.
+- **Never end a turn while subagents are running.** At join points, use `agent_output` with `wait=true` and a reasonable timeout (2 minutes). On timeout or error, fall back to doing the work inline.
+- **Never say "I'll let you know when they finish."** Either wait for them or fall back.
+- **Before every user stop** (STOP 2 and STOP 3), poll all running background agents with `agent_output` (wait=false) and report their state in the status tracker.
 - Subagents do NOT inherit this skill. Every brief includes: the spec path, the child skill path, workdir, connection, and "do not ask the user questions".
-- Never run two subagents that write the same Snowflake object, file, or spec subsection.
-- Every subagent appends its SQL to the SQL log under its `-- Phase N` header.
-- If a background agent fails, continue the critical path, mark its phase failed in the spec, and report it at the end.
+- Never run two subagents that write the same Snowflake object or spec subsection.
+- Every subagent returns its SQL statements; the main session appends them to the SQL log.
+- If a background agent fails or times out, do the work inline and mark the original attempt as failed in the status tracker note.
 
 ## Phase Order
 
@@ -83,9 +97,9 @@ GOLD-direct (default) and RAW→[SILVER]→GOLD (transforms ON) are alternatives
 
 ```
 Step 0 Intake ─► write spec                                  STOP 1 of 3
-  ├─► [bg] 1 research ─► fills spec
-  ├─► [bg] 6 architecture HTML (polls for research)
-  ├─► [bg] 7a app scaffold + branding
+  ├─► 1 research (INLINE) ─► fills spec                      (before any bg)
+  │     ├─► [bg] 6 architecture HTML (research is done)
+  │     └─► [bg] 7a app scaffold + branding (research is done)
   ├─► [BYO] 0 introspection ─► 5
   └─► 2 generate-data
         default:    GOLD dims ─► GOLD facts                   (no RAW/SILVER)
@@ -97,12 +111,12 @@ Step 0 Intake ─► write spec                                  STOP 1 of 3
                   └─► [4 ML if ticked]
                         └─► 5 SV + agents proposal            STOP 2 of 3
                               └─► SV ─► search svc (join 5a) ─► agents
-                                    └─► 6 architecture (join [bg])
+                                    └─► 6 architecture (join [bg]; main writes files)
                                           └─► 7 app: routes, build, deploy (join 7a; LAST)
                                                 └─► runbook + final review   STOP 3 of 3
 ```
 
-Skip rules: Company research OFF → no Phase 1 (research-company Discovery steps still run inline only if a docs folder is open). ML OFF → skip 4. Cortex Search OFF → skip 5a and the search service. Architecture OFF → skip 6. React app OFF → skip 7a and 7. Transforms OFF → no RAW/SILVER, skip 2.4, 3.1, 3.2. SILVER needs transforms. Phase 3 is never skipped on scratch.
+Skip rules: Company research OFF → no Phase 1. ML OFF → skip 4. Cortex Search OFF → skip 5a and the search service. Architecture OFF → skip 6. React app OFF → skip 7a and 7. Transforms OFF → no RAW/SILVER, skip 2.4, 3.1, 3.2. SILVER needs transforms. Phase 3 is never skipped on scratch.
 
 ## Stopping Points
 
@@ -111,11 +125,17 @@ Three stops, no more:
 - ✋ Step 5.1a in `build-ai-layer`: combined semantic view + agents proposal
 - ✋ Final review: below
 
-Everything else shows results inline and continues. Stop early only if a test fails and can't be fixed without the user, or a phase's Requires are missing.
+Everything else shows results inline and continues. Stop early only if a verification gate fails after retry and can't be fixed without the user, or a phase's Requires are missing.
+
+**Before every stop:** poll all background agents, update the status tracker, and include the status tracker table in your message to the user.
 
 ## Final Assembly and Review (STOP 3 of 3)
 
+**Join all background agents first.** For each running agent, call `agent_output` with `wait=true` (timeout 120s). On timeout, do the work inline. Write any returned content (architecture HTML, app scaffold output) to `{workdir}` from the main session. Update the status tracker for each.
+
 Assemble `{customer}_demo_setup.sql` and `{customer}_demo_teardown.sql` from `{workdir}/{customer}_sql_log.sql` using `shared/sql-runbook.md`. On BYO the teardown never drops the user's databases. For scratch builds with `Runtime: snowflake`, add `DROP STAGE IF EXISTS <DB>.PUBLIC.ARTIFACTS;` to the teardown. For BYO, add it only if demo-builder created the stage (check the spec).
+
+**Run the final verification gate:** check all expected files exist, all expected objects exist, no unfilled placeholders in the app.
 
 **If `Runtime: snowflake`:** upload every artifact to the stage:
 ```sql
@@ -136,7 +156,7 @@ PUT file://{workdir}/app.zip @<DB>.PUBLIC.ARTIFACTS/app/ AUTO_COMPRESS=FALSE OVE
 
 Then run `LIST @<DB>.PUBLIC.ARTIFACTS;` and include the stage paths in the final summary.
 
-Present in one message: the app URL and chatbot check, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases.
+Present in one message: the **status tracker table**, the app URL and chatbot check, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases.
 
 ## Output
 
