@@ -33,6 +33,11 @@ After Phase 6, verify the architecture HTML reflects reality:
 - Every schema returned by `SHOW SCHEMAS IN DATABASE <DB>` (excluding INFORMATION_SCHEMA) appears as a labelled box in the HTML (grep for the schema name)
 - Every object type that has objects appears in its schema box: tables, Dynamic Tables, semantic views, agents, search services, tags, masking policies, stages, database roles
 - Account-level objects appear: warehouse name, functional role names (if RBAC ran), entitlement role names (if Governance ran), app service name (if Phase 7 ran)
+- **Color palette check:** extract all hex colors from the HTML and verify only the allowed Snowflake Corporate 2024 palette is used:
+```bash
+grep -oiE '#[0-9a-f]{3,8}' {workdir}/demo-architecture.html | tr '[:lower:]' '[:upper:]' | sort -u
+```
+The only allowed values are: `#29B5E8`, `#000000`, `#11567F`, `#5B5B5B`, `#FFFFFF`, `#F4F5F7`, `#75CDD7`, `#FF9F36`, `#D45B90`, `#7D44CF`. Any other hex color is a failure — the diagram must use only the Snowflake brand palette, never customer brand colors. (Exception: `rgba(0,0,0,...)` shadow values are allowed.)
 
 Use SHOW/DESCRIBE, not INFORMATION_SCHEMA — it's faster and works cross-schema.
 
