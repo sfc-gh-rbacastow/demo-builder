@@ -48,7 +48,14 @@ After Phase 2b, test each functional role against each schema, one check per bat
 
 Skip columns for schemas that don't exist. BYO: ANALYST reads, ENGINEER writes, and ADMIN creates in each source schema. Every cell must match; a role that can read something it should not is a failure. Restore `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;` afterwards.
 
-## Retry logic
+### 5. Teardown covers every RBAC role (if Standard RBAC)
+
+After final assembly produces the teardown SQL, verify it lists every role the setup SQL creates:
+1. Extract all `CREATE ROLE` and `CREATE DATABASE ROLE` names from `{customer}_demo_setup.sql`.
+2. Extract all `DROP ROLE` and `DROP DATABASE ROLE` names from `{customer}_demo_teardown.sql`, plus all `REVOKE ROLE ... FROM USER` names.
+3. Every role in the setup must appear in both a REVOKE and a DROP in the teardown. Any missing role is a failure — add it before finishing.
+
+On BYO, the teardown must drop only roles demo-builder created (the three functional roles and the per-schema access database roles). It must NOT drop any pre-existing roles from the user's databases.
 
 When a verification check fails:
 1. Log the failure: which check, what was expected, what was found.

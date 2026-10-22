@@ -79,11 +79,16 @@ DROP CORTEX SEARCH SERVICE IF EXISTS {db}.{schema}.{search_service};
 DROP SEMANTIC VIEW IF EXISTS {db}.{schema}.{semantic_view};
 
 -- Standard RBAC (if Phase 2b ran) — both paths, before any DROP DATABASE.
--- Functional roles first (top of the hierarchy down), then database roles
--- per schema (ANALYTICS, ML, GOLD, SILVER, RAW), DDL → RW → R.
+-- 1. Revoke functional roles from users
+REVOKE ROLE {db}_ADMIN    FROM USER {current_user};
+REVOKE ROLE {db}_ENGINEER FROM USER {current_user};
+REVOKE ROLE {db}_ANALYST  FROM USER {current_user};
+-- 2. Drop functional roles (top of hierarchy down)
 DROP ROLE IF EXISTS {db}_ADMIN;
 DROP ROLE IF EXISTS {db}_ENGINEER;
 DROP ROLE IF EXISTS {db}_ANALYST;
+-- 3. Drop database roles per schema (ANALYTICS, ML, GOLD, SILVER, RAW),
+--    DDL → RW → R each. BYO: only drop roles demo-builder created.
 DROP DATABASE ROLE IF EXISTS {db}.ANALYTICS_DDL;
 DROP DATABASE ROLE IF EXISTS {db}.ANALYTICS_RW;
 DROP DATABASE ROLE IF EXISTS {db}.ANALYTICS_R;

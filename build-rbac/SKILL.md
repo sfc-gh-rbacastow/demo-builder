@@ -10,7 +10,7 @@ Standalone: point me at a demo spec .md. Re-running is safe (every statement is 
 
 # Build RBAC (demo-builder Phase 2b)
 
-**Runs if "Standard RBAC" is ticked at intake** (default ON). It does not depend on masking or any governance step; governance, when it runs, layers on top of these roles.
+**Runs if "Standard RBAC" is ticked at intake** (default ON). It does not depend on masking or any governance step; the functional roles are built so governance can layer on later: ADMIN gets full rights, ANALYST and ENGINEER are read-oriented on curated data and never see RAW/SILVER directly. When Phase 3 adds masking policies, ANALYST sees masked values with no role changes needed.
 
 **When:** scratch, right after Phase 2 (schemas exist, before Phase 3 builds Dynamic Tables). BYO, right after Phase 0. Future grants mean objects created by later phases (Dynamic Tables, ML tables, semantic views, search services, agents) are covered without re-running this phase.
 

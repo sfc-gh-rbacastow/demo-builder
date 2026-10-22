@@ -43,6 +43,8 @@ GRANT CREATE SEMANTIC VIEW, CREATE CORTEX SEARCH SERVICE, CREATE AGENT
 
 ## Functional roles
 
+These roles are designed so governance (Phase 3 masking policies) can layer on top without changes: ADMIN gets full rights on every schema, ANALYST and ENGINEER are read-oriented on curated data and never see RAW/SILVER directly.
+
 ```sql
 CREATE ROLE IF NOT EXISTS <DB>_ANALYST  COMMENT = 'Reads curated data (GOLD, ANALYTICS[, ML]) and AI objects';
 CREATE ROLE IF NOT EXISTS <DB>_ENGINEER COMMENT = 'Builds pipelines in RAW/SILVER/GOLD[/ML]; inherits ANALYST';
@@ -112,14 +114,28 @@ Finish with `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;`. Record each resul
 
 ## Teardown (reverse order)
 
+Revoke every functional role from users first, then drop in reverse hierarchy order. Run as ACCOUNTADMIN.
+
 ```sql
+-- 1. Revoke from users (the current user and any others granted during the demo)
+REVOKE ROLE <DB>_ADMIN    FROM USER <CURRENT_USER>;
+REVOKE ROLE <DB>_ENGINEER FROM USER <CURRENT_USER>;
+REVOKE ROLE <DB>_ANALYST  FROM USER <CURRENT_USER>;
+
+-- 2. Drop functional roles (top of hierarchy down)
 DROP ROLE IF EXISTS <DB>_ADMIN;
 DROP ROLE IF EXISTS <DB>_ENGINEER;
 DROP ROLE IF EXISTS <DB>_ANALYST;
--- per schema, AI schema first, then data schemas in reverse layer order (ML, GOLD, SILVER, RAW)
+
+-- 3. Drop database roles per schema: AI schema first, then data schemas
+--    in reverse layer order (ML, GOLD, SILVER, RAW), DDL → RW → R each.
+DROP DATABASE ROLE IF EXISTS <DB>.ANALYTICS_DDL;
+DROP DATABASE ROLE IF EXISTS <DB>.ANALYTICS_RW;
+DROP DATABASE ROLE IF EXISTS <DB>.ANALYTICS_R;
+-- ...repeat for ML, GOLD, SILVER, RAW (whichever exist)
 DROP DATABASE ROLE IF EXISTS <DB>.<S>_DDL;
 DROP DATABASE ROLE IF EXISTS <DB>.<S>_RW;
 DROP DATABASE ROLE IF EXISTS <DB>.<S>_R;
 ```
 
-Dropping a functional role that owns objects (e.g. Dynamic Tables an engineer built) transfers their ownership to the dropping role, so run this as ACCOUNTADMIN before `DROP DATABASE`. On BYO the database stays, so the database-role drops are required.
+Dropping a functional role that owns objects (e.g. Dynamic Tables an engineer built) transfers their ownership to the dropping role, so run this as ACCOUNTADMIN before `DROP DATABASE`. On BYO the database stays, so the database-role drops are required; only drop roles that demo-builder created (the three functional roles and the per-schema access roles for schemas listed in the spec).
