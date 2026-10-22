@@ -90,6 +90,23 @@ CREATE TABLE GOLD.FACT_OPPORTUNITIES (
 
 Create all dimension tables in one batch first (they have no FKs), then all fact tables in one batch. Issue the independent CREATE/INSERT statements back-to-back, without commentary between tables.
 
+**Row-count assertion (mandatory):** after every INSERT, immediately run `SELECT COUNT(*) FROM <table>`. If the count is 0 or doesn't match expectations, stop and fix before the next dependent INSERT. See `../shared/execution-rules.md` § 3.
+
+**Safe dimension generation pattern:** avoid `LATERAL` for per-row array picks — it can silently produce 0 rows. Use CTE + CROSS JOIN:
+```sql
+WITH names AS (SELECT ARRAY_CONSTRUCT('Alice','Bob','Carol') AS f),
+base AS (
+  SELECT g.n,
+         names.f[MOD(ABS(HASH(g.n,'fn')), ARRAY_SIZE(names.f))]::VARCHAR AS fn
+  FROM (SELECT SEQ4()+1 AS n FROM TABLE(GENERATOR(ROWCOUNT => <ROWS>))) g
+  CROSS JOIN names
+)
+SELECT ... FROM base;
+-- ASSERT: SELECT COUNT(*) FROM <table>;  -- must equal <ROWS>
+```
+
+**Parenthesization:** always parenthesize mixed AND/OR filters: `WHERE (a OR b) AND c`.
+
 ### Step 2.3: Generate data
 
 Generate 2-3 years of history. Scale row counts based on the `data_size` input (see `references/data-generation.md` for the sizing table). Key principles:
@@ -97,9 +114,12 @@ Generate 2-3 years of history. Scale row counts based on the `data_size` input (
 - **Realistic values**: Use real product names from customer's website. Real retailer/customer names. Real geographic locations matching their distribution.
 - **Realistic patterns**: Seasonality (holidays, weather), growth trends, promotional spikes, weekday/weekend patterns.
 - **Referential integrity**: All FKs must resolve. All IDs must be consistent across tables.
+- **Story signals**: Bake 3-4 deliberate patterns into the data that the demo story depends on. Read the spec's `## Story signals` table. For each signal, apply generation multipliers or filters that produce a measurable, testable result. Example: a competitor launch eroding one region's share, a new product ramp, a targeting gap. Assert each signal in the data tests.
 - **Data quality tells a story**: The data should support the demo narrative. If showing forecast improvement, actual demand should have patterns an ML model can learn.
 
 Use pure SQL with GENERATOR, UNIFORM, HASH for deterministic synthetic data. Web search to find real product catalogs, customer lists, etc.
+
+**DT compatibility note:** multi-join or aggregated GOLD Dynamic Tables may auto-resolve to `REFRESH_MODE = FULL` rather than incremental. This is acceptable for demos.
 
 #### Data coherence for agent viability
 

@@ -4,13 +4,13 @@ description: "Child of demo-builder (Phase 7, the last build step). Build and de
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Environment`, `## App`, `## Branding`, `### Phase 5: AI layer` (agent FQNs), GOLD tables (`### Phase 2`/`### Phase 3`, or `### Phase 0` for BYO), and `### Phase 6` done or skipped. Scaffolds, brands, wires and deploys the app.
+Requires: spec `## Environment`, `## App`, `## Branding`, `### Phase 5: AI layer` (agent FQNs), GOLD tables (`### Phase 2`/`### Phase 3`, or `### Phase 0` for BYO). Scaffolds, brands, wires and deploys the app.
 Produces: API routes wired to the agents, the build, the deployed app URL. Writes `### Phase 7: Demo app` and appends `-- Phase 7` SQL/commands to the log.
 Standalone: point me at a demo spec .md.
 
 # Build Demo App (demo-builder Phase 7)
 
-Deploy a branded React app to Snowflake App Runtime. This is the last build step.
+Deploy a branded React app to Snowflake App Runtime. Phase 6 (architecture diagram) can run while the app deploys — they don't depend on each other.
 
 ## When to Use
 
@@ -26,13 +26,13 @@ Deploy a branded React app to Snowflake App Runtime. This is the last build step
 
 **Load** `references/react-app-patterns.md`.
 
-**Order is fixed:** Phase 6 architecture diagrams finish first, the app is last.
+**Order is fixed:** the app runs after Phase 5 (AI layer). Phase 6 (architecture diagram) can run in parallel while the app deploys.
 
 ## Workflow
 
 ### Phase 7: React app (last build step)
 
-Start only after Phase 6 is complete (or Architecture diagrams = OFF). The app is the last thing built; nothing else waits on it.
+Start after Phase 5 is complete. The app is built and deployed; Phase 6 (architecture diagram) can run during the deploy wait.
 
 ### Step 7.1: Scaffold from template
 
@@ -67,11 +67,28 @@ Build the tabs listed in `## App` (default Chat + Dashboard + template defaults)
 
 ### Step 7.5: Build and deploy
 
-```bash
-cd "<project_folder>/<app_folder>" && npm run build && snow app deploy --connection <active_connection>
-```
+**Use `npm install` (not `npm ci`)** — the template may not have a lockfile. Make sure `app.yml`'s install step also uses `npm install`.
 
-Deploy immediately after a successful build and verify yourself that the app loads at the returned URL and the chatbot answers.
+**Run long commands in the background** (see `../shared/execution-rules.md` § 5):
+```bash
+cd {workdir}/app && npm install --include=dev --no-audit --no-fund > /tmp/npm.log 2>&1; echo EXIT $? >> /tmp/npm.log
+```
+Poll with `tail -3 /tmp/npm.log`. Then:
+```bash
+cd {workdir}/app && npx tsc --noEmit -p . > /tmp/tsc.log 2>&1; echo EXIT $? >> /tmp/tsc.log
+```
+Type errors (excluding `__tests__/`) must be zero. Then build and deploy:
+```bash
+cd {workdir}/app && npm run build > /tmp/build.log 2>&1; echo EXIT $? >> /tmp/build.log
+snow app deploy --connection <conn> > /tmp/deploy.log 2>&1; echo EXIT $? >> /tmp/deploy.log
+```
+Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it runs:** build the Phase 6 architecture diagram and assemble runbooks. Poll deploy status with `tail -3 /tmp/deploy.log`.
+
+**Route file rule:** Next.js route files (`app/api/*/route.ts`) may only export HTTP handlers (`GET`, `POST`, etc.) and `config`. Never export helper functions or constants from route files — put them in `lib/`.
+
+**Multi-agent support:** if both a general agent and role-scoped agent were created, the template's `lib/constants.ts` should define an `AGENTS` map with per-agent paths and suggested questions. The chat sidebar picks the active agent from a selector.
+
+**Verification:** after deploy, run the verification ladder in `references/app-verification.md`. Report the highest rung reached in the Phase 7 outputs.
 
 No separate stop here. The deployment result goes into the final review below.
 

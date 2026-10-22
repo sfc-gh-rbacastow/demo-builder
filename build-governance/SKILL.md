@@ -107,6 +107,37 @@ LIMIT 10;
 - Demo proof query: the exact SQL and its three-role output
 - Notes: anything defaulted or skipped
 
+## Important rules
+
+### Re-apply after CREATE OR REPLACE
+
+`CREATE OR REPLACE TABLE` (or `CREATE OR REPLACE DYNAMIC TABLE`) silently drops all tags and row access policies on that table. Any phase that rebuilds a governed table must re-run that table's governance block from the governance apply script, then re-check the governance matrix for that table.
+
+The governance generator should emit per-table blocks so a single table can be re-governed without re-running the whole script.
+
+### DT owner and masking
+
+Dynamic Tables refresh as their owner (typically ACCOUNTADMIN). The entitlement roles (PII_VIEWER, ALL_ROWS) must roll up to SYSADMIN, so ACCOUNTADMIN sees unmasked PII and all rows during refresh. If that grant chain is broken, GOLD DTs silently fill with `***MASKED***` and lose rows.
+
+**Verification:** after governance, force-refresh one GOLD DT and assert its row count is unchanged.
+
+### What to mask
+
+Mask cost, margin, compensation, and payout. **Keep the headline revenue metric unmasked** so the ANALYST agent demo still works. This is a judgment call documented here so it doesn't have to be made ad hoc each run.
+
+### One-query access check per role
+
+Instead of many individual checks, use one query per role that returns a pass/fail row set:
+```sql
+USE ROLE <DB>_<ROLE>; USE SECONDARY ROLES NONE; USE WAREHOUSE <WH>;
+SELECT CURRENT_ROLE() AS role,
+  (SELECT LISTAGG(DISTINCT REGION, ',') WITHIN GROUP (ORDER BY REGION) FROM <DB>.GOLD.<FACT>) AS regions_visible,
+  (SELECT COUNT(*) FROM <DB>.GOLD.<FACT>) AS fact_rows,
+  (SELECT <PII_COL> FROM <DB>.GOLD.<DIM> ORDER BY 1 LIMIT 1) AS pii_sample,
+  (SELECT SUM(<FIN_COL>) FROM <DB>.GOLD.<FACT>) AS fin_sample;
+```
+ADMIN: all regions, real PII, real numbers. ANALYST: all regions, `***MASKED***`, NULL. ENGINEER: subset of regions, `***MASKED***`, NULL.
+
 ## Troubleshooting
 
 - `Tag already has a masking policy for this data type`: a tag supports one policy per data type. Drop the existing policy attachment first with `ALTER TAG ... UNSET MASKING POLICY`.

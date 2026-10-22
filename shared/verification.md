@@ -56,6 +56,8 @@ After Phase 2b, test each functional role against each schema, one check per bat
 
 Skip columns for schemas that don't exist. BYO: ANALYST reads, ENGINEER writes, and ADMIN creates in each source schema. Every cell must match; a role that can read something it should not is a failure. Restore `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;` afterwards.
 
+**Pipeline path deferral:** on the pipeline path, GOLD is empty until Phase 3.2, so the ANALYST-GOLD cells of the matrix can't pass in Phase 2b. Defer those cells to the Phase 3.3 verification.
+
 ### 5. Teardown covers every RBAC and governance role (if Standard RBAC / Governance)
 
 After final assembly produces the teardown SQL, verify it lists every role the setup SQL creates:
@@ -89,3 +91,7 @@ When a verification check fails:
 5. If the retry also fails: stop, show the user the specific failure and ask how to proceed.
 
 Do not retry more than once. Do not silently continue past a failed verification.
+
+### 7. Final summary must state UI verification level (if Phase 7 ran)
+
+The final summary must state which rung of the app verification ladder (`build-demo-app/references/app-verification.md`) was reached. Never claim the app works without verifying at least rung 3 (agent smoke test). If the browser is unavailable, say so and ask the user to confirm.
