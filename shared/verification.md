@@ -20,9 +20,10 @@ After phases that create Snowflake objects, verify with SHOW or DESCRIBE:
 | Phase | Objects to verify |
 |---|---|
 | 2 Data generation | Database, schemas, all tables (SHOW TABLES IN SCHEMA) — count matches expected |
-| 3 Transform & govern | Dynamic Tables if transforms ON (SHOW DYNAMIC TABLES), masking policies (SHOW MASKING POLICIES), role (SHOW ROLES LIKE), grants |
+| 2b Standard RBAC | `SHOW DATABASE ROLES IN DATABASE <DB>` has `_R/_RW/_DDL` for every data schema; `SHOW ROLES LIKE '<DB>_%'` has ANALYST, ENGINEER, ADMIN; `SHOW GRANTS OF ROLE <DB>_ADMIN` includes SYSADMIN; access matrix (§ 4) passes |
+| 3 Transform & govern | Dynamic Tables if transforms ON (SHOW DYNAMIC TABLES), masking policies (SHOW MASKING POLICIES), masking shows NULLs as `<DB>_ANALYST` |
 | 4 ML | ML schema objects |
-| 5 AI layer | Semantic view (DESCRIBE SEMANTIC VIEW), search service (SHOW CORTEX SEARCH SERVICES), agents (SHOW AGENTS) |
+| 5 AI layer | Semantic view (DESCRIBE SEMANTIC VIEW), search service (SHOW CORTEX SEARCH SERVICES), agents (SHOW AGENTS); if Standard RBAC, `SHOW GRANTS TO ROLE <DB>_ANALYST` lists them |
 | 7 Demo app | Application service (after deploy) |
 
 Use SHOW/DESCRIBE, not INFORMATION_SCHEMA — it's faster and works cross-schema.
@@ -34,6 +35,18 @@ After Phase 7 (app scaffold, branding and deploy), scan every file in `{workdir}
 grep -rn '<[A-Z][A-Z_]*>' {workdir}/app/ --include='*.ts' --include='*.tsx' --include='*.css' --include='*.yml' --include='*.json' | grep -v node_modules | grep -v 'SNOWFLAKE_SECRET_<NAME>'
 ```
 Any match (except `SNOWFLAKE_SECRET_<NAME>` patterns in snowflake.ts comments) means placeholders were not filled. List each one with file and line.
+
+### 4. RBAC access matrix (if Standard RBAC)
+
+After Phase 2b, test each functional role against each schema, one check per batch, run sequentially, each starting `USE ROLE <role>; USE SECONDARY ROLES NONE;` (secondary roles otherwise let ACCOUNTADMIN mask a failure; parallel calls share the session). Queries are in `build-rbac/references/rbac-patterns.md` § Access-matrix test.
+
+| Role | RAW | SILVER | GOLD | ML | ANALYTICS |
+|---|---|---|---|---|---|
+| `<DB>_ANALYST` | denied | denied | read, DML denied | read | read |
+| `<DB>_ENGINEER` | read + create | read + create | read + create | read + create | read, CREATE denied |
+| `<DB>_ADMIN` | create | create | create | create | create |
+
+Skip columns for schemas that don't exist. BYO: ANALYST reads, ENGINEER writes, and ADMIN creates in each source schema. Every cell must match; a role that can read something it should not is a failure. Restore `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;` afterwards.
 
 ## Retry logic
 

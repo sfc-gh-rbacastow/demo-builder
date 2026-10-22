@@ -27,6 +27,7 @@ Rules:
   - [x] Role-scoped agent (1)
   - [x] Architecture diagrams
   - [x] React app
+  - [x] Standard RBAC
   - [ ] ML pipeline
   - [ ] RAW→GOLD transforms
   - [ ] SILVER layer
@@ -38,7 +39,8 @@ Rules:
 - Database: {CUSTOMER}_DEMO
 - Schemas: GOLD, ANALYTICS[, RAW][, SILVER][, ML]
 - Warehouse: {CUSTOMER}_WH (MEDIUM)
-- Analyst role: {CUSTOMER}_ANALYST
+- Access roles (if Standard RBAC): {DB}.<SCHEMA>_R / _RW / _DDL per data schema
+- Functional roles (if Standard RBAC): {DB}_ANALYST, {DB}_ENGINEER, {DB}_ADMIN → SYSADMIN
 - Connection: {connection name}
 - Workdir: {path}
 - SQL log: {workdir}/{customer}_sql_log.sql
@@ -75,6 +77,7 @@ Rules:
 
 ### Phase 1: Research & discovery
 ### Phase 2: Data generation
+### Phase 2b: Standard RBAC
 ### Phase 3: Transform & govern
 ### Phase 4: ML
 ### Phase 5a: Search docs

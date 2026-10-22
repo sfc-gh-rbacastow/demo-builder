@@ -369,29 +369,19 @@ CREATE OR REPLACE AGENT <DB>.ANALYTICS.<AGENT_NAME>
 9. **No token/budget limits for demos** — do not set max_tokens or query limits.
 10. **Tool naming:** Use descriptive names — `SalesAnalyst`, `MarketIntel`, `SupplyChainSearch`. Not `tool1`, `search`, `data`.
 
-### Grants for Analyst Role
+### Grants to functional roles
 
-After creating all AI objects, grant access:
+Only when Standard RBAC ran (Phase 2b). Data access already comes from the access roles; on scratch, `ANALYTICS_R` future grants also cover these objects, so the explicit grants below are a belt-and-braces step that also works on BYO and on objects created before Phase 2b.
 
 ```sql
--- Database and warehouse
-GRANT USAGE ON DATABASE <DB> TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON WAREHOUSE <WH> TO ROLE <CUSTOMER>_ANALYST;
-
--- Schema access
-GRANT USAGE ON SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
-
--- Data access
-GRANT SELECT ON ALL DYNAMIC TABLES IN SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
-GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;
-GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
-
--- AI objects
-GRANT REFERENCES, SELECT ON SEMANTIC VIEW <DB>.ANALYTICS.<SV> TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON CORTEX SEARCH SERVICE <DB>.ANALYTICS.<CSS> TO ROLE <CUSTOMER>_ANALYST;
+-- AI objects: ANALYST reads, and ENGINEER/ADMIN inherit it
+GRANT SELECT, REFERENCES ON SEMANTIC VIEW <DB>.ANALYTICS.<SV> TO ROLE <DB>_ANALYST;
+GRANT USAGE ON CORTEX SEARCH SERVICE <DB>.ANALYTICS.<CSS> TO ROLE <DB>_ANALYST;   -- if Cortex Search
+GRANT USAGE ON AGENT <DB>.ANALYTICS.<COMPANY>_AGENT TO ROLE <DB>_ANALYST;
+GRANT USAGE ON AGENT <DB>.ANALYTICS.<COMPANY>_<ROLE>_AGENT TO ROLE <DB>_ANALYST;  -- if role-scoped agent
 ```
+
+Do not grant database, schema or table privileges here; that belongs to build-rbac. If Standard RBAC was not ticked, skip this block and note it in the Phase 5 outputs.
 
 ### Multiple Agents Pattern
 

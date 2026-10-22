@@ -8,7 +8,7 @@ Every phase uses these when the demo spec does not say otherwise. A phase that f
 |---|---|
 | Database | `<CUSTOMER>_DEMO` |
 | Warehouse | `<CUSTOMER>_WH`, MEDIUM, `AUTO_SUSPEND = 120`, `AUTO_RESUME = TRUE` |
-| Analyst role | `<CUSTOMER>_ANALYST`, granted to ACCOUNTADMIN and the current user |
+| Standard RBAC | ON. Database roles `<DB>.<SCHEMA>_R/_RW/_DDL` per data schema; functional roles `<DB>_ANALYST`, `<DB>_ENGINEER`, `<DB>_ADMIN` rolled up to SYSADMIN and granted to the current user (`build-rbac`) |
 | Workdir | `./<customer>_demo` |
 | History | 3 years |
 | Data size | `medium` |
@@ -84,9 +84,18 @@ Never both.
 - Semantic view: `<CUSTOMER>_ANALYTICS_SV`; agents: `<COMPANY>_AGENT`, `<COMPANY>_<ROLE>_AGENT`
 - Always declare PRIMARY KEY and FOREIGN KEY constraints.
 
+## RBAC
+
+Standard RBAC (`build-rbac`, Phase 2b) is its own component, independent of masking.
+
+- Access roles are database roles, one set per data schema (GOLD, ANALYTICS, plus RAW/SILVER/ML when they exist): `<S>_R` (USAGE + SELECT on all and future tables, views, Dynamic Tables), `<S>_RW` (`_R` + DML), `<S>_DDL` (`_RW` + CREATE objects). They nest R → RW → DDL.
+- Functional roles are account roles named after the database: `<DB>_ANALYST` (GOLD/ANALYTICS/ML read, never RAW or SILVER), `<DB>_ENGINEER` (DDL on data layers; inherits ANALYST), `<DB>_ADMIN` (DDL everywhere incl. ANALYTICS; inherits ENGINEER) → SYSADMIN.
+- No phase other than `build-rbac` creates roles. Later phases only grant their new AI objects to `<DB>_ANALYST`.
+- Role tests always run with `USE SECONDARY ROLES NONE`.
+
 ## Governance
 
-Financial masking (cost, margin, pricing) and the analyst role are on for every scratch build. PII masking only if ticked or PII columns were generated. Policies go on GOLD, plus RAW and SILVER when those layers exist, applied after the Dynamic Tables are final.
+Financial masking (cost, margin, pricing) is on for every scratch build; it is shown with `<DB>_ANALYST` when Standard RBAC ran. PII masking only if ticked or PII columns were generated. Policies go on GOLD, plus RAW and SILVER when those layers exist, applied after the Dynamic Tables are final.
 
 ## Test tiers (`data-testing.md`)
 

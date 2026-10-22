@@ -206,10 +206,12 @@ SHOW DYNAMIC TABLES IN SCHEMA <DB>.GOLD;
 
 ### 6.2 Masking Verification
 ```sql
-USE ROLE <CUSTOMER>_ANALYST;
+USE ROLE <DB>_ANALYST;          -- from build-rbac (Phase 2b)
+USE SECONDARY ROLES NONE;
 SELECT * FROM <DB>.GOLD.<TABLE> LIMIT 5;
 -- Financial columns should be NULL, PII columns should be '***MASKED***'
 USE ROLE ACCOUNTADMIN;
+USE SECONDARY ROLES ALL;
 ```
 
 ### 6.3 Pre-VQR Testing

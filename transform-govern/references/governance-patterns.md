@@ -3,35 +3,10 @@
 ## Always Create These Objects
 
 Every demo gets:
-1. An analyst role with masked access
-2. Two masking policies (number + percent)
-3. Policies applied to GOLD; also to RAW and SILVER when those layers exist (transforms path)
+1. Two masking policies (number + percent)
+2. Policies applied to GOLD; also to RAW and SILVER when those layers exist (transforms path)
 
-## Role Setup
-
-```sql
-CREATE ROLE IF NOT EXISTS <CUSTOMER>_ANALYST 
-  COMMENT = 'Analyst role with masked pricing/cost data';
-GRANT ROLE <CUSTOMER>_ANALYST TO ROLE ACCOUNTADMIN;
-GRANT ROLE <CUSTOMER>_ANALYST TO USER <CURRENT_USER>;
-
--- Database + schema access
-GRANT USAGE ON DATABASE <DB> TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON WAREHOUSE <WH> TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
-GRANT USAGE ON SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;         -- only if ML
-
--- Table access (GOLD holds plain tables by default; Dynamic Tables exist only with RAW→GOLD transforms.
--- Keep both grants: the DT grant is harmless when there are none.)
-GRANT SELECT ON ALL DYNAMIC TABLES IN SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
-GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.GOLD TO ROLE <CUSTOMER>_ANALYST;
-GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ML TO ROLE <CUSTOMER>_ANALYST;  -- only if ML
-GRANT SELECT ON ALL TABLES IN SCHEMA <DB>.ANALYTICS TO ROLE <CUSTOMER>_ANALYST;
-GRANT SELECT ON SEMANTIC VIEW <DB>.ANALYTICS.<SV_NAME> TO ROLE <CUSTOMER>_ANALYST;
-```
-
-Note: Do NOT grant access to RAW or SILVER schemas (when they exist). Analyst role should only see GOLD+.
+Roles are not created here: Standard RBAC (`../../build-rbac/SKILL.md`, Phase 2b) creates the `<SCHEMA>_R/_RW/_DDL` database roles and the `{DB}_ANALYST`, `{DB}_ENGINEER`, `{DB}_ADMIN` functional roles. `{DB}_ANALYST` is the role used to show masking.
 
 ## Masking Policies
 
@@ -111,24 +86,26 @@ After applying all policies, verify:
 DESCRIBE TABLE <DB>.GOLD.<TABLE>;   -- and RAW/SILVER tables if they exist
 -- Look for 'policy name' column in output
 
--- Test as analyst
-USE ROLE <CUSTOMER>_ANALYST;
+-- Test as analyst (secondary roles off, or ACCOUNTADMIN leaks through)
+USE ROLE <DB>_ANALYST;
+USE SECONDARY ROLES NONE;
 SELECT * FROM <DB>.GOLD.<TABLE> LIMIT 5;
 -- Masked columns should show NULL
 
 -- Switch back
 USE ROLE ACCOUNTADMIN;
+USE SECONDARY ROLES ALL;
 ```
 
 ## Demo Story
 
 The governance demo flow:
 1. Show data as ACCOUNTADMIN — all columns visible
-2. Switch to analyst role — cost/margin/PII columns are NULL
+2. Switch to `<DB>_ANALYST` — cost/margin/PII columns are NULL
 3. Show that semantic view and agent automatically enforce masking
 4. "Same SQL, different results based on role — zero code changes"
 
 If using CoWork / Snowflake Intelligence:
-- Set session role to analyst → agent queries return masked financial data
+- Set session role to `<DB>_ANALYST` → agent queries return masked financial data
 - Set session role to ACCOUNTADMIN → full visibility
 - This is a powerful "data mesh with governance" story

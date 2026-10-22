@@ -5,7 +5,7 @@ parent_skill: demo-builder
 ---
 
 Requires: spec `## Intake` (Cortex Search, role-scoped agent, search doc types), `## Environment`, `## Personas & questions`, and either `### Phase 3: Transform & govern` (scratch; plus `### Phase 4: ML` if ticked) or `### Phase 0: BYO introspection` (BYO).
-Produces: semantic view, Cortex Search service (if ticked), general + role-scoped agents. Writes `### Phase 5: AI layer` and appends `-- Phase 5` SQL to the log.
+Produces: semantic view, Cortex Search service (if ticked), general + role-scoped agents, granted to `{DB}_ANALYST` when Standard RBAC ran. Writes `### Phase 5: AI layer` and appends `-- Phase 5` SQL to the log.
 Standalone: point me at a demo spec .md. Everything comes from the spec; nothing is taken from the conversation except the Step 5.1a approval.
 
 # Build AI Layer (demo-builder Phase 5)
@@ -98,6 +98,10 @@ For each approved agent, use the DDL pattern in `references/ai-layer.md`:
 4. Include `data_to_chart`, `code_execution`, and `web_search` tools
 5. Include the approved `sample_questions`
 6. Differentiate by system prompt, name (`{DB}.{SCHEMA}.{COMPANY}_AGENT` vs `{COMPANY}_{ROLE}_AGENT`), and PROFILE color
+
+### Step 5.4: Grant AI objects to the functional roles
+
+If `### Phase 2b: Standard RBAC` is done, grant the semantic view, search service and agents to `{DB}_ANALYST` (ENGINEER and ADMIN inherit it) using `references/ai-layer.md` § Grants to functional roles. Then, as `{DB}_ANALYST` with `USE SECONDARY ROLES NONE`, run one `SEMANTIC_VIEW(...)` query to confirm access, and switch back. If Standard RBAC was not ticked, skip and note it.
 
 Test each agent with 2-3 of its sample questions and report results. Append every executed statement to the SQL log under `-- Phase 5: AI layer` (see `../shared/sql-runbook.md`).
 

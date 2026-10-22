@@ -1,11 +1,11 @@
 ---
 name: transform-govern
-description: "Child of demo-builder (Phase 3). Always runs on scratch builds: builds GOLD via Dynamic Tables only when RAW→GOLD transforms is ticked, then creates the analyst role and masking policies and tests GOLD. Runs standalone given a demo spec .md path. Triggers: demo governance, demo masking, demo dynamic tables, test demo gold layer."
+description: "Child of demo-builder (Phase 3). Always runs on scratch builds: builds GOLD via Dynamic Tables only when RAW→GOLD transforms is ticked, then applies masking policies and tests GOLD. Roles come from build-rbac (Phase 2b). Runs standalone given a demo spec .md path. Triggers: demo governance, demo masking, demo dynamic tables, test demo gold layer."
 parent_skill: demo-builder
 ---
 
 Requires: spec `## Intake`, `## Environment`, `### Phase 2: Data generation` outputs; with transforms ON, also Phase 2 RAW tests passed.
-Produces: transforms ON: SILVER DTs (if ticked) and GOLD DTs with `scheduling_state` ACTIVE. Both paths: `<CUSTOMER>_ANALYST` role, masking policies, GOLD test results. Writes `### Phase 3: Transform & govern` and appends `-- Phase 3` SQL to the log.
+Produces: transforms ON: SILVER DTs (if ticked) and GOLD DTs with `scheduling_state` ACTIVE. Both paths: masking policies, GOLD test results. Creates no roles; masking tests use `{DB}_ANALYST` from Phase 2b when Standard RBAC ran. Writes `### Phase 3: Transform & govern` and appends `-- Phase 3` SQL to the log.
 Standalone: point me at a demo spec .md.
 
 # Transform + Govern (demo-builder Phase 3)
@@ -48,15 +48,9 @@ GOLD layer should produce:
 - **Fact tables**: FACT_SALES, FACT_ORDERS, FACT_INVENTORY, etc. with computed metrics (margins, net revenue, etc.)
 - **Aggregate tables**: Weekly/monthly rollups if useful for the semantic view
 
-### Step 3.3: Create analyst role + masking policies
+### Step 3.3: Masking policies
 
-Always create governance for demos, on either path:
-
-```sql
-CREATE ROLE IF NOT EXISTS <CUSTOMER>_ANALYST COMMENT = 'Analyst role with masked financial data';
-GRANT ROLE <CUSTOMER>_ANALYST TO ROLE ACCOUNTADMIN;
-GRANT ROLE <CUSTOMER>_ANALYST TO USER <current_user>;
-```
+Roles are not created here. Standard RBAC (Phase 2b, `../build-rbac/SKILL.md`) owns all role creation; its future grants already cover the Dynamic Tables built in 3.2.
 
 Create masking policies for financial columns (cost, margin, pricing) on every build. Add PII masking (email, phone, SSN) only if "PII masking" was ticked at intake or PII columns were generated. Apply the policies to the GOLD tables, plus RAW and SILVER when those layers exist. On the transforms path, apply them only after the GOLD Dynamic Tables are final. See `references/governance-patterns.md` for templates.
 
@@ -70,7 +64,7 @@ Use the test tier selected at intake (full by default; core if "Full data-test s
 
 Verify on either path:
 - Computed metrics (margins, aggregates, rates) are mathematically correct
-- Masking works: query as the analyst role, confirm NULLs on masked columns
+- Masking works: query as `{DB}_ANALYST` (with `USE SECONDARY ROLES NONE`), confirm NULLs on masked columns. If Standard RBAC was not ticked, note that the role test was skipped.
 - All planned VQR queries return sensible results against GOLD BEFORE creating the semantic view
 - JOINs between GOLD fact and dimension tables produce correct, non-duplicated results
 
@@ -92,5 +86,5 @@ Show the results inline and continue. If a test fails, fix and re-test; do not p
 
 - Status: done / failed
 - Dynamic Tables (FQNs, scheduling_state) or "none (GOLD-direct)"
-- Role and masking policies created, with the columns they cover
+- Masking policies created, with the columns they cover
 - GOLD test results summary (tier used)
