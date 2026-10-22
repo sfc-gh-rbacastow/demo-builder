@@ -68,19 +68,19 @@ After uploading, run `LIST @<DB>.PUBLIC.ARTIFACTS;` and show the paths in the fi
 
 ## Schemas
 
-Always `GOLD` and `ANALYTICS`. `RAW` only if RAW→GOLD transforms; `SILVER` only if transforms and SILVER; `ML` only if ML.
+Always `GOLD` and `ANALYTICS`. `RAW` and `SILVER` only if Full data pipeline is ticked; `ML` only if ML.
 
 ## GOLD build: two mutually exclusive paths
 
-- **Default, GOLD-direct (transforms OFF):** Phase 2 creates and loads GOLD tables directly. No RAW or SILVER schema exists. Phase 3 skips 3.1-3.2.
-- **Transforms ON (RAW→[SILVER]→GOLD):** Phase 2 creates and loads only RAW (plus the SILVER schema if ticked) and never creates any object in GOLD. Phase 3 builds GOLD only through Dynamic Tables.
+- **Default, GOLD-direct (pipeline OFF):** Phase 2 creates and loads GOLD tables directly. No RAW or SILVER schema exists. Phase 3 skips 3.1-3.2.
+- **Full data pipeline ON (RAW→SILVER→GOLD):** Phase 2 creates and loads only RAW (plus the SILVER schema) and never creates any object in GOLD. Phase 3 builds SILVER Dynamic Tables (cleaning: dedup, NULL handling, casts, derived columns) in 3.1, then GOLD Dynamic Tables in 3.2.
 
 Never both.
 
 ## Naming
 
 - Default: `GOLD.DIM_<ENTITY>`, `GOLD.FACT_<PROCESS>`, optional `GOLD.AGG_<GRAIN>_<SUBJECT>`
-- Transforms: source-shaped `RAW.<SOURCE_NAME>_<TABLE_NAME>`; GOLD Dynamic Tables keep the `DIM_` / `FACT_` / `AGG_` names
+- Pipeline: source-shaped `RAW.<SOURCE_NAME>_<TABLE_NAME>`; SILVER DTs clean and cast; GOLD DTs keep the `DIM_` / `FACT_` / `AGG_` names
 - Semantic view: `<CUSTOMER>_ANALYTICS_SV`; agents: `<COMPANY>_AGENT`, `<COMPANY>_<ROLE>_AGENT`
 - Always declare PRIMARY KEY and FOREIGN KEY constraints.
 

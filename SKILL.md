@@ -1,6 +1,6 @@
 ---
 name: demo-builder
-description: "Build end-to-end Snowflake demo environments for SE customer engagements, either from scratch (company research, synthetic data generated directly into GOLD, optional RAW→GOLD Dynamic Table transforms, governance) or on top of existing customer databases (bring your own data). Produces semantic views, Cortex Search, Cortex Agents, and a branded React app on Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, building a demo on existing databases, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo, demo on my database, bring your own data demo."
+description: "Build end-to-end Snowflake demo environments for SE customer engagements, either from scratch (company research, synthetic data generated directly into GOLD, optional full data pipeline RAW → SILVER → GOLD via Dynamic Tables, governance) or on top of existing customer databases (bring your own data). Produces semantic views, Cortex Search, Cortex Agents, and a branded React app on Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, building a demo on existing databases, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo, demo on my database, bring your own data demo."
 ---
 
 # Demo Builder
@@ -25,8 +25,8 @@ Each phase is its own skill, run sequentially in the main session. No background
 | 1 | `research-company/SKILL.md` | if Company research |
 | 2 | `generate-data/SKILL.md` | scratch |
 | 2b | `build-rbac/SKILL.md` | if Standard RBAC (scratch after 2, BYO after 0) |
-| 2c | `build-governance/SKILL.md` | if Governance (after GOLD exists: default after 2b, transforms after 3.2); requires RBAC |
-| 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if transforms; no role/policy creation |
+| 2c | `build-governance/SKILL.md` | if Governance (after GOLD exists: default after 2b, pipeline after 3.2); requires RBAC |
+| 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if pipeline; no role/policy creation |
 | 4 | `build-ml/SKILL.md` | if ML pipeline |
 | 5 | `build-ai-layer/SKILL.md` | always; includes search docs + service (STOP 2) |
 | 6 | `build-architecture/SKILL.md` | if Architecture diagrams |
@@ -51,7 +51,7 @@ Skip anything already answered in the user's first message. If the user says "de
 **(a) Main form** — one `ask_user_question` call with up to 4 questions:
 1. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
 2. **Build components** (multiSelect; [x] = default ON): [x] Company research · [x] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app
-3. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [ ] Governance (tags, masking, row access; requires RBAC) · [ ] RAW→GOLD transforms · [ ] SILVER layer · [ ] ML pipeline · [x] Full data-test suite (untick for core)
+3. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [ ] Governance (tags, masking, row access; requires RBAC) · [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables) · [ ] ML pipeline · [x] Full data-test suite (untick for core)
 4. **Focus** (only if the company has multiple business units): default = primary division
 
 If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note it in the spec echo: "Governance requires RBAC — Standard RBAC auto-selected."
@@ -83,11 +83,11 @@ Step 0 Intake ─► write spec                                  STOP 1 of 2
   └─► 1 research (fills spec: branding, personas, source systems)
         └─► 2 generate-data
               default:    GOLD dims ─► GOLD facts               (no RAW/SILVER)
-              transforms: RAW dims ─► RAW facts ─► 2.4 RAW tests (no GOLD objects)
+              pipeline:   RAW dims ─► RAW facts ─► 2.4 RAW tests (no GOLD objects)
                 └─► [2b RBAC if ticked: access roles + functional roles, future grants]
                 └─► 3 transform-govern (always on scratch)
                       default:    [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
-                      transforms: [3.1 SILVER] ─► 3.2 GOLD DTs ─► [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
+                      pipeline:   3.1 SILVER DTs ─► 3.2 GOLD DTs ─► [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
                         └─► [4 ML if ticked]
                               └─► 5 AI layer: search docs ─► SV ─► search svc ─► agents
                                                                     STOP 2 of 2
@@ -96,7 +96,7 @@ Step 0 Intake ─► write spec                                  STOP 1 of 2
                                                 └─► final assembly + review
 ```
 
-Skip rules: Company research OFF → skip 1. Standard RBAC OFF → skip 2b (AI-layer grants then go to ACCOUNTADMIN only). Governance OFF → skip 2c. Governance requires RBAC: selecting Governance at intake auto-selects Standard RBAC. ML OFF → skip 4. Cortex Search OFF → skip search docs and search service in Phase 5. Architecture OFF → skip 6. React app OFF → skip 7. Transforms OFF → no RAW/SILVER, skip 2.4, 3.1, 3.2. SILVER needs transforms. Phase 3 is never skipped on scratch.
+Skip rules: Company research OFF → skip 1. Standard RBAC OFF → skip 2b (AI-layer grants then go to ACCOUNTADMIN only). Governance OFF → skip 2c. Governance requires RBAC: selecting Governance at intake auto-selects Standard RBAC. ML OFF → skip 4. Cortex Search OFF → skip search docs and search service in Phase 5. Architecture OFF → skip 6. React app OFF → skip 7. Full data pipeline OFF → no RAW/SILVER, skip 2.4, 3.1, 3.2; GOLD generated directly. Phase 3 is never skipped on scratch.
 
 ## Stopping Points
 
@@ -134,9 +134,9 @@ Present in one message: the app URL and chatbot check, the architecture HTML pat
 ## Output
 
 Scratch produces every item selected at intake; BYO produces 5-12.
-1. Database with GOLD and ANALYTICS (+ RAW / SILVER / ML when ticked)
-2. Synthetic data, 2-3 years, PK/FK declared: in GOLD by default, in RAW only with transforms
-3. GOLD Dynamic Tables, only with transforms
+1. Database with GOLD and ANALYTICS (+ RAW, SILVER, ML when ticked)
+2. Synthetic data, 2-3 years, PK/FK declared: in GOLD by default, in RAW only with pipeline
+3. SILVER Dynamic Tables (cleaning: dedup, NULL handling, casts, derived columns) and GOLD Dynamic Tables, only with pipeline
 4. Tag-based governance (if selected): tags, masking policies, row access policy, entitlement roles, demo proof query
 5. Standard RBAC (if selected): `<SCHEMA>_R/_RW/_DDL` database roles and `{DB}_ANALYST/_ENGINEER/_ADMIN` functional roles
 6. Semantic view with 20+ VQRs

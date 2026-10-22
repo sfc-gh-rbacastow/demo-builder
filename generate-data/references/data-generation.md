@@ -7,7 +7,7 @@
 - Facts: `GOLD.FACT_<EVENT>` (e.g. `GOLD.FACT_SALES`, `GOLD.FACT_INVENTORY_SNAPSHOT`)
 - Aggregates (optional): `GOLD.AGG_<GRAIN>_<SUBJECT>`, only if the semantic view needs them
 
-**Only if RAW→GOLD transforms:** source-shaped RAW tables, `RAW.<SOURCE_NAME>_<TABLE_NAME>`. Use the source systems below to name them; on the default path, use them only to make column names and values realistic.
+**Only if Full data pipeline:** source-shaped RAW tables, `RAW.<SOURCE_NAME>_<TABLE_NAME>`. Use the source systems below to name them; on the default path, use them only to make column names and values realistic.
 
 | Source System | Example Tables |
 |--------------|---------------|

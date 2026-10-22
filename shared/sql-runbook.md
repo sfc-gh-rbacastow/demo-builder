@@ -38,7 +38,7 @@ For the BYO path, the setup runbook contains only Phase 5+ objects, and the tear
 
 -- ── Phase 2: Data Environment (scratch) ───────
 -- ── 2.1 Database & Schemas
--- ── 2.2 Tables (DDL with PK/FK constraints; GOLD by default, RAW if transforms)
+-- ── 2.2 Tables (DDL with PK/FK constraints; GOLD by default, RAW if pipeline)
 -- ── 2.3 Dimension Data (INSERT)
 -- ── 2.3 Fact Data (INSERT)
 
@@ -52,7 +52,8 @@ For the BYO path, the setup runbook contains only Phase 5+ objects, and the tear
 -- ── 2c.3 Tag filter columns, populate mapping table, attach row access policy
 
 -- ── Phase 3: Transformation + Tests (scratch)
--- ── 3.1-3.2 SILVER / GOLD Dynamic Tables (only if RAW→GOLD transforms)
+-- ── 3.1 SILVER Dynamic Tables (only if Full data pipeline)
+-- ── 3.2 GOLD Dynamic Tables (only if Full data pipeline)
 -- ── 3.3 GOLD tests
 
 -- ── Phase 5: Semantic View + Search + Agents ──
@@ -108,7 +109,7 @@ ALTER TABLE {db}.GOLD.{table} DROP ROW ACCESS POLICY {db}.GOVERNANCE.ROW_FILTER;
 ALTER TABLE {db}.GOLD.{table} MODIFY COLUMN {col} UNSET TAG {db}.GOVERNANCE.PII_TYPE;
 ALTER TABLE {db}.GOLD.{table} MODIFY COLUMN {col} UNSET TAG {db}.GOVERNANCE.SENSITIVITY;
 ALTER TABLE {db}.GOLD.{table} MODIFY COLUMN {col} UNSET TAG {db}.GOVERNANCE.ROW_FILTER_KEY;
--- ...repeat for every tagged column on every layer (RAW, SILVER, GOLD)
+-- ...repeat for every tagged column on every layer (RAW, SILVER, GOLD when pipeline; GOLD only otherwise)
 -- 3. Detach masking policies from tags
 ALTER TAG {db}.GOVERNANCE.PII_TYPE UNSET MASKING POLICY {db}.GOVERNANCE.MASK_PII_STRING;
 ALTER TAG {db}.GOVERNANCE.PII_TYPE UNSET MASKING POLICY {db}.GOVERNANCE.MASK_PII_DATE;

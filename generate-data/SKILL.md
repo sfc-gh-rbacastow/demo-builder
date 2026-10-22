@@ -1,38 +1,38 @@
 ---
 name: generate-data
-description: "Child of demo-builder (Phase 2). Create the demo database, schemas and warehouse, design PK/FK-declared tables, and generate realistic synthetic data: directly into GOLD by default, or only into RAW when RAW→GOLD transforms is ticked. Runs standalone given a demo spec .md path. Triggers: demo data generation, generate synthetic demo data, demo tables."
+description: "Child of demo-builder (Phase 2). Create the demo database, schemas and warehouse, design PK/FK-declared tables, and generate realistic synthetic data: directly into GOLD by default, or only into RAW when Full data pipeline is ticked. Runs standalone given a demo spec .md path. Triggers: demo data generation, generate synthetic demo data, demo tables."
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Intake` (transforms flag, SILVER, ML, data_size, history, focus, key source systems), `## Environment`.
-Produces: transforms OFF: GOLD + ANALYTICS schemas with `GOLD.DIM_` / `FACT_` tables loaded. Transforms ON: RAW (+ SILVER schema if ticked) with `RAW.<SOURCE>_` tables loaded and RAW test results; no GOLD objects. Writes `### Phase 2: Data generation` and appends `-- Phase 2` SQL to the log.
+Requires: spec `## Intake` (pipeline flag, ML, data_size, history, focus, key source systems), `## Environment`.
+Produces: pipeline OFF: GOLD + ANALYTICS schemas with `GOLD.DIM_` / `FACT_` tables loaded. Pipeline ON: RAW + SILVER schemas with `RAW.<SOURCE>_` tables loaded and RAW test results; no GOLD objects. Writes `### Phase 2: Data generation` and appends `-- Phase 2` SQL to the log.
 Standalone: point me at a demo spec .md.
 
 # Generate Data (demo-builder Phase 2)
 
-**If transforms = ON, never create objects in the GOLD schema.** (The empty schema from Step 2.1 is allowed; no tables, views or DTs.)
+**If pipeline = ON, never create objects in the GOLD schema.** (The empty schema from Step 2.1 is allowed; no tables, views or DTs.)
 
 ## GOLD build rule (mutually exclusive paths)
 
-- **Default, GOLD-direct (transforms OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs GOLD tests.
-- **Transforms ON (RAW→[SILVER]→GOLD):** generate-data creates ONLY RAW (plus the SILVER schema if ticked) and must NOT create, pre-create or load any GOLD table. transform-govern builds GOLD exclusively via Dynamic Tables (3.1 SILVER if ticked, 3.2 GOLD DTs), then runs GOLD tests.
+- **Default, GOLD-direct (pipeline OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs GOLD tests.
+- **Full data pipeline ON (RAW→SILVER→GOLD):** generate-data creates ONLY RAW and SILVER schemas and must NOT create, pre-create or load any GOLD table. transform-govern builds SILVER Dynamic Tables (cleaning: dedup, NULL handling, casts, derived columns) in 3.1, then GOLD Dynamic Tables in 3.2.
 
-**Goal:** Create the database and realistic synthetic data. By default the data is generated directly into GOLD tables. Only when **RAW→GOLD transforms** is ticked at intake does it land in RAW first.
+**Goal:** Create the database and realistic synthetic data. By default the data is generated directly into GOLD tables. Only when **Full data pipeline** is ticked at intake does it land in RAW first.
 
 **Load** `references/data-generation.md` for detailed patterns.
 
-Read the transforms flag, data size, history, focus and key source systems from the spec's `## Intake`, and database/warehouse from `## Environment`. Missing values: use `../shared/conventions.md` and note "defaulted".
+Read the pipeline flag, data size, history, focus and key source systems from the spec's `## Intake`, and database/warehouse from `## Environment`. Missing values: use `../shared/conventions.md` and note "defaulted".
 
 ### Step 2.1: Create database and schemas
 
-Create RAW only when RAW→GOLD transforms is ticked, SILVER only when SILVER is also ticked, and ML only when ML is ticked.
+Create RAW and SILVER only when Full data pipeline is ticked, and ML only when ML is ticked.
 
 ```sql
 CREATE DATABASE IF NOT EXISTS <CUSTOMER>_DEMO;
-CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.GOLD;      -- schema only; with transforms ON, no tables in it here
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.GOLD;      -- schema only; with pipeline ON, no tables in it here
 CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.ANALYTICS;
-CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.RAW;      -- only if RAW→GOLD transforms
-CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.SILVER;   -- only if transforms AND SILVER
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.RAW;      -- only if Full data pipeline
+CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.SILVER;   -- only if Full data pipeline
 CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.ML;       -- only if ML
 CREATE WAREHOUSE IF NOT EXISTS <CUSTOMER>_WH WITH WAREHOUSE_SIZE = 'MEDIUM' AUTO_SUSPEND = 120 AUTO_RESUME = TRUE;
 ```
@@ -49,12 +49,12 @@ These columns are generated alongside the standard columns in Steps 2.2-2.3 — 
 
 ### Step 2.2: Design tables
 
-**Default path (transforms OFF):** design the GOLD model directly. These are the tables the semantic view and agents will query.
+**Default path (pipeline OFF):** design the GOLD model directly. These are the tables the semantic view and agents will query.
 - Dimensions: `GOLD.DIM_<ENTITY>` (e.g. `GOLD.DIM_CUSTOMER`, `GOLD.DIM_PRODUCT`, `GOLD.DIM_DATE`)
 - Facts: `GOLD.FACT_<PROCESS>` (e.g. `GOLD.FACT_SALES`, `GOLD.FACT_ORDERS`), including the computed metrics (margins, net revenue, rates) as columns
 - Aggregates: weekly/monthly rollups only if the semantic view needs them
 
-**Transforms path (transforms ON):** design source-shaped RAW tables, named `RAW.<SOURCE_NAME>_<TABLE_NAME>` (e.g. `RAW.NETSUITE_CUSTOMERS`, `RAW.SALESFORCE_OPPORTUNITIES`), mirroring what each source system in the spec (Intake key source systems, or the Phase 1 research brief) would produce. GOLD is built from them in transform-govern Step 3.2. **Do not create any GOLD table on this path.**
+**Pipeline path (Full data pipeline ON):** design source-shaped RAW tables, named `RAW.<SOURCE_NAME>_<TABLE_NAME>` (e.g. `RAW.NETSUITE_CUSTOMERS`, `RAW.SALESFORCE_OPPORTUNITIES`), mirroring what each source system in the spec (Intake key source systems, or the Phase 1 research brief) would produce. SILVER and GOLD are built from them in transform-govern Steps 3.1-3.2. **Do not create any GOLD or SILVER table on this path.**
 
 On either path, use web search to find:
 - Real product names, SKUs, brands for the customer
@@ -111,9 +111,9 @@ The generated data must produce **coherent, joinable results** that a Cortex Age
 4. **Cross-table consistency:** If a customer has a "premium" tier, their order values should skew higher. If a store is in a large metro, it should have more transactions. Build these correlations into the generation logic.
 5. **Pre-validate agent-answerable questions:** Before moving on, mentally trace 3-5 questions the agent will need to answer and confirm the data can produce non-trivial results for each.
 
-### Step 2.4: Test RAW data quality (only if RAW→GOLD transforms selected)
+### Step 2.4: Test RAW data quality (only if Full data pipeline selected)
 
-**Only if RAW→GOLD transforms was ticked at intake; otherwise skip this step.** On the default path, the data lives in GOLD and is tested once, in transform-govern Step 3.4.
+**Only if Full data pipeline was ticked at intake; otherwise skip this step.** On the default path, the data lives in GOLD and is tested once, in transform-govern Step 3.4.
 
 **Load** `../shared/data-testing.md` for the testing checklist.
 
@@ -160,6 +160,6 @@ Show the results inline and continue. Do not stop for review. If a test fails, f
 
 - Status: done / failed
 - Schemas created; tables created (FQNs) with row counts
-- GOLD tables created: N (transforms OFF) or **0** (transforms ON; verify with `SHOW TABLES IN SCHEMA <DB>.GOLD` returning nothing)
-- Test results summary (Step 2.4, transforms ON) and the path to the saved test query set
+- GOLD tables created: N (pipeline OFF) or **0** (pipeline ON; verify with `SHOW TABLES IN SCHEMA <DB>.GOLD` returning nothing)
+- Test results summary (Step 2.4, pipeline ON) and the path to the saved test query set
 - Any values taken as "defaulted"

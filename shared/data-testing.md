@@ -4,7 +4,7 @@ Data quality testing is the MOST IMPORTANT task in the demo build. The threshold
 
 Where the tests run:
 - **Default path (GOLD generated directly):** once, against the GOLD tables in Step 3.4 (`transform-govern`).
-- **RAW→GOLD transforms path:** against RAW in Step 2.4 (`generate-data`), then the same query set against GOLD in Step 3.4 (`transform-govern`).
+- **Full data pipeline path:** against RAW in Step 2.4 (`generate-data`), then the same query set against GOLD in Step 3.4 (`transform-govern`).
 
 Test tiers, selected at intake:
 - **full** (default): every test in this file. Each section below is tagged `[core]` or `[full]`; the full tier runs both.
@@ -198,8 +198,10 @@ HAVING fact_rows = 0;
 
 ## 6. GOLD-Specific Tests (Step 3.4 only) [both tiers]
 
-### 6.1 DT Refresh Status (RAW→GOLD transforms path only)
+### 6.1 DT Refresh Status (Full data pipeline path only)
 ```sql
+SHOW DYNAMIC TABLES IN SCHEMA <DB>.SILVER;
+-- All should have scheduling_state = 'ACTIVE' and rows > 0
 SHOW DYNAMIC TABLES IN SCHEMA <DB>.GOLD;
 -- All should have scheduling_state = 'ACTIVE' and rows > 0
 ```

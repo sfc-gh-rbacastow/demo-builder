@@ -22,7 +22,7 @@ After phases that create Snowflake objects, verify with SHOW or DESCRIBE:
 | 2 Data generation | Database, schemas, all tables (SHOW TABLES IN SCHEMA) — count matches expected |
 | 2b Standard RBAC | `SHOW DATABASE ROLES IN DATABASE <DB>` has `_R/_RW/_DDL` for every data schema; `SHOW ROLES LIKE '<DB>_%'` has ANALYST, ENGINEER, ADMIN; `SHOW GRANTS OF ROLE <DB>_ADMIN` includes SYSADMIN; access matrix (§ 4) passes |
 | 2c Governance | Tags exist (SHOW TAGS IN SCHEMA <DB>.GOVERNANCE); masking policies exist (SHOW MASKING POLICIES IN SCHEMA <DB>.GOVERNANCE); row access policy exists; entitlement roles exist (SHOW ROLES LIKE '<DB>_%VIEWER' / '<DB>_ALL_ROWS'); governance access matrix (§ 6) passes |
-| 3 Transform & govern | Dynamic Tables if transforms ON (SHOW DYNAMIC TABLES); GOLD tests pass |
+| 3 Transform & govern | Dynamic Tables if pipeline ON (SHOW DYNAMIC TABLES in SILVER and GOLD); GOLD tests pass |
 | 4 ML | ML schema objects |
 | 5 AI layer | Semantic view (DESCRIBE SEMANTIC VIEW), search service (SHOW CORTEX SEARCH SERVICES), agents (SHOW AGENTS); if Standard RBAC, `SHOW GRANTS TO ROLE <DB>_ANALYST` lists them |
 | 7 Demo app | Application service (after deploy) |

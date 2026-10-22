@@ -52,7 +52,7 @@ Build from the layouts below. If the user has prior demo diagrams in their proje
 
 Data layers inside the Snowflake Platform box must match what was built:
 - Default path: GOLD (+ ANALYTICS for the semantic view, search docs and agents). Do not draw RAW, SILVER or Dynamic Tables.
-- RAW→GOLD transforms ticked: RAW → (SILVER, if ticked) → GOLD via Dynamic Tables, then ANALYTICS.
+- Full data pipeline ticked: RAW → SILVER → GOLD via Dynamic Tables, then ANALYTICS.
 - Add ML only if the ML pipeline was built.
 
 ## Branding

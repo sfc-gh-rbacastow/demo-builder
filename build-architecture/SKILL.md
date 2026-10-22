@@ -22,7 +22,7 @@ Create two self-contained HTML files:
 
 Use brand colors, accurate source system names, and only what you know. Include stats bars and AI use-case cards in the future state.
 
-**Future-state layers follow the transforms checkbox:** GOLD (+ ANALYTICS) on the default path; RAW → (SILVER) → GOLD via Dynamic Tables only when RAW→GOLD transforms is ticked.
+**Future-state layers follow the pipeline checkbox:** GOLD (+ ANALYTICS) on the default path; RAW → SILVER → GOLD via Dynamic Tables when Full data pipeline is ticked.
 
 If both files already exist, regenerate only what is missing.
 

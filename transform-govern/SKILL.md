@@ -1,42 +1,42 @@
 ---
 name: transform-govern
-description: "Child of demo-builder (Phase 3). Always runs on scratch builds: builds GOLD via Dynamic Tables only when RAW→GOLD transforms is ticked, then tests GOLD. No masking or governance — that is Phase 2c (build-governance). Runs standalone given a demo spec .md path. Triggers: demo dynamic tables, test demo gold layer, transform gold layer."
+description: "Child of demo-builder (Phase 3). Always runs on scratch builds: builds SILVER and GOLD via Dynamic Tables only when Full data pipeline is ticked, then tests GOLD. No masking or governance — that is Phase 2c (build-governance). Runs standalone given a demo spec .md path. Triggers: demo dynamic tables, test demo gold layer, transform gold layer."
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Intake`, `## Environment`, `### Phase 2: Data generation` outputs; with transforms ON, also Phase 2 RAW tests passed.
-Produces: transforms ON: SILVER DTs (if ticked) and GOLD DTs with `scheduling_state` ACTIVE. Both paths: GOLD test results. Creates no roles or policies; governance (Phase 2c) owns all tag/masking/row-access work. Writes `### Phase 3: Transform & govern` and appends `-- Phase 3` SQL to the log.
+Requires: spec `## Intake`, `## Environment`, `### Phase 2: Data generation` outputs; with pipeline ON, also Phase 2 RAW tests passed.
+Produces: pipeline ON: SILVER DTs (cleaning) and GOLD DTs with `scheduling_state` ACTIVE. Both paths: GOLD test results. Creates no roles or policies; governance (Phase 2c) owns all tag/masking/row-access work. Writes `### Phase 3: Transform & govern` and appends `-- Phase 3` SQL to the log.
 Standalone: point me at a demo spec .md.
 
 # Transform + Govern (demo-builder Phase 3)
 
-**Always runs (scratch path); Steps 3.1-3.2 only if RAW→GOLD transforms.** GOLD tests (3.3) run on every scratch build. Masking and governance are handled by Phase 2c (build-governance), not here.
+**Always runs (scratch path); Steps 3.1-3.2 only if Full data pipeline.** GOLD tests (3.3) run on every scratch build. Masking and governance are handled by Phase 2c (build-governance), not here.
 
 ## GOLD build rule (mutually exclusive paths)
 
-- **Default, GOLD-direct (transforms OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs GOLD tests.
-- **Transforms ON (RAW→[SILVER]→GOLD):** generate-data creates ONLY RAW (plus the SILVER schema if ticked) and must NOT create, pre-create or load any GOLD table. transform-govern builds GOLD exclusively via Dynamic Tables (3.1 SILVER if ticked, 3.2 GOLD DTs), then runs GOLD tests.
+- **Default, GOLD-direct (pipeline OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs GOLD tests.
+- **Full data pipeline ON (RAW→SILVER→GOLD):** generate-data creates ONLY RAW and must NOT create, pre-create or load any GOLD or SILVER table. transform-govern builds SILVER Dynamic Tables in 3.1 (cleaning: dedup, NULL handling, casts, derived columns), then GOLD Dynamic Tables in 3.2.
 - **Both paths:** GOLD tests run after GOLD exists. If Governance (Phase 2c) is selected, it runs between GOLD creation and GOLD tests — the orchestrator handles the ordering.
 
-**Goal:** Build GOLD (via Dynamic Tables when transforms ON) and test it. Steps 3.1-3.2 (SILVER and GOLD Dynamic Tables) run only when RAW→GOLD transforms is ticked. On the default path, the GOLD tables already exist from generate-data Steps 2.2-2.3.
+**Goal:** Build GOLD (via Dynamic Tables when pipeline ON) and test it. Steps 3.1-3.2 (SILVER and GOLD Dynamic Tables) run only when Full data pipeline is ticked. On the default path, the GOLD tables already exist from generate-data Steps 2.2-2.3.
 
-Read the transforms, SILVER flags and the test tier from `## Intake`, and Phase 2's tables from `### Phase 2: Data generation`.
+Read the pipeline flag and the test tier from `## Intake`, and Phase 2's tables from `### Phase 2: Data generation`.
 
-**Guard (transforms ON):** before Step 3.1, run `SHOW TABLES IN SCHEMA <DB>.GOLD`. If any row has `is_dynamic = 'N'` (a plain table, not a Dynamic Table), stop and report it; do not build over it.
+**Guard (pipeline ON):** before Step 3.1, run `SHOW TABLES IN SCHEMA <DB>.GOLD`. If any row has `is_dynamic = 'N'` (a plain table, not a Dynamic Table), stop and report it; do not build over it.
 
-### Step 3.1: SILVER (only if transforms AND SILVER selected)
+### Step 3.1: SILVER Dynamic Tables (only if Full data pipeline)
 
-Skip unless both RAW→GOLD transforms and SILVER were ticked at intake (default OFF). Synthetic data is usually clean, so SILVER mainly matters when the demo story is about cleaning:
+Skip unless Full data pipeline is ticked. SILVER Dynamic Tables clean and standardize the RAW data:
 - Deduplication, NULL handling, type casting
 - Derived columns (e.g., qty_available = qty_on_hand - qty_allocated)
 - Data quality filters (e.g., WHERE qty >= 0)
 - Calendar/date dimension enrichment
 
-### Step 3.2: Build GOLD Dynamic Tables (only if transforms selected)
+### Step 3.2: Build GOLD Dynamic Tables (only if Full data pipeline)
 
 **Default path:** skip this step. The GOLD tables were created directly in generate-data Steps 2.2-2.3.
 
-**Transforms path:** build GOLD from RAW (or SILVER) with Dynamic Tables:
+**Pipeline path:** build GOLD from SILVER with Dynamic Tables:
 - `lag = '1 hour'` (demo-appropriate refresh)
 - `refresh_mode = 'AUTO'` (let Snowflake choose incremental vs full)
 - `warehouse = <CUSTOMER>_WH`
@@ -52,16 +52,16 @@ GOLD layer should produce:
 
 Use the test tier selected at intake (full by default; core if "Full data-test suite" was unticked).
 - **Default path:** this is the only data-test pass. Run the selected tier of `../shared/data-testing.md` against the GOLD tables now, including the distribution, referential-integrity, time-series, business-logic, volume and agent-readiness tests listed in generate-data Step 2.4.
-- **Transforms path:** reuse the Step 2.4 query set (path in `### Phase 2` outputs) against GOLD instead of re-deriving it.
+- **Pipeline path:** reuse the Step 2.4 query set (path in `### Phase 2` outputs) against GOLD instead of re-deriving it.
 
 Verify on either path:
 - Computed metrics (margins, aggregates, rates) are mathematically correct
 - All planned VQR queries return sensible results against GOLD BEFORE creating the semantic view
 - JOINs between GOLD fact and dimension tables produce correct, non-duplicated results
 
-Transforms path only:
+Pipeline path only:
 - All DTs refresh successfully (`scheduling_state = ACTIVE`)
-- Row counts propagate logically from RAW to GOLD
+- Row counts propagate logically from RAW → SILVER → GOLD
 
 Show the results inline and continue. If a test fails, fix and re-test; do not proceed to Phase 5 until GOLD data is validated.
 

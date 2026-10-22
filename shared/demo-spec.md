@@ -30,15 +30,14 @@ Rules:
 - Data & governance (ticked):
   - [x] Standard RBAC
   - [ ] Governance (tags, masking, row access)
-  - [ ] RAW→GOLD transforms
-  - [ ] SILVER layer
+  - [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables)
   - [ ] ML pipeline
   - [x] Full data-test suite
 - Search doc types: {policies, reports, ...}
 
 ## Environment
 - Database: {CUSTOMER}_DEMO
-- Schemas: GOLD, ANALYTICS[, RAW][, SILVER][, ML]
+- Schemas: GOLD, ANALYTICS[, RAW, SILVER][, ML]
 - Warehouse: {CUSTOMER}_WH (MEDIUM)
 - Access roles (if Standard RBAC): {DB}.<SCHEMA>_R / _RW / _DDL per data schema
 - Functional roles (if Standard RBAC): {DB}_ANALYST, {DB}_ENGINEER, {DB}_ADMIN → SYSADMIN

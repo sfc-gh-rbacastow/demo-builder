@@ -4,15 +4,15 @@ description: "Child of demo-builder (Phase 2c, optional). Build tag-based govern
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Intake` (Governance ticked, Standard RBAC ticked, Path, transforms flag), `## Environment` (Database, Schemas, Warehouse), `### Phase 2b: Standard RBAC` done. GOLD tables must exist (default path: after Phase 2; transforms path: after Phase 3 Step 3.2).
-Produces: `<DB>.GOVERNANCE` schema with tags, masking policies, row access policy, mapping table; entitlement roles `{DB}_PII_VIEWER`, `{DB}_NON_PII_VIEWER`, `{DB}_ALL_ROWS`; tags on every PII and sensitive column; row access policy on every table with a filter dimension. Writes `### Phase 2c: Governance` and appends `-- Phase 2c` SQL to the log.
+Requires: spec `## Intake` (Governance ticked, Standard RBAC ticked, Path, pipeline flag), `## Environment` (Database, Schemas, Warehouse), `### Phase 2b: Standard RBAC` done. GOLD tables must exist (default path: after Phase 2; pipeline path: after Phase 3 Step 3.2).
+Produces: `<DB>.GOVERNANCE` schema with tags, masking policies, row access policy, mapping table; entitlement roles `{DB}_PII_VIEWER`, `{DB}_NON_PII_VIEWER`, `{DB}_ALL_ROWS`; tags on every PII and sensitive column across all layers (RAW, SILVER, GOLD when pipeline; GOLD only otherwise); row access policy on every table with a filter dimension. Writes `### Phase 2c: Governance` and appends `-- Phase 2c` SQL to the log.
 Standalone: point me at a demo spec .md. Re-running: `CREATE OR REPLACE` is safe for policies and tags; entitlement roles use `IF NOT EXISTS`.
 
 # Build Governance (demo-builder Phase 2c)
 
 **Runs if "Governance" is ticked at intake** (default OFF). Selecting Governance auto-selects Standard RBAC — this is enforced at intake and noted in the form.
 
-**Requires:** Standard RBAC (Phase 2b) and GOLD tables. On the default path, GOLD exists from Phase 2 generate-data. On the transforms path, GOLD exists after Phase 3 Step 3.2 (GOLD Dynamic Tables).
+**Requires:** Standard RBAC (Phase 2b) and GOLD tables. On the default path, GOLD exists from Phase 2 generate-data. On the pipeline path, GOLD exists after Phase 3 Step 3.2 (GOLD Dynamic Tables).
 
 **Load** `references/governance-patterns.md` for the exact SQL.
 
@@ -47,7 +47,7 @@ Grant `APPLY TAG`, `APPLY MASKING POLICY`, and `APPLY ROW ACCESS POLICY` on acco
 
 ## Step 2c.2: Tag every PII and sensitive column
 
-Scan GOLD tables (and RAW/SILVER when they exist) for columns that match the categories in `references/governance-patterns.md` § 6. For each match, apply the appropriate tag. Because the masking policies are attached to the tags (step 2c.1), the columns are automatically masked upon tagging.
+Scan GOLD tables (and RAW and SILVER when Full data pipeline is on) for columns that match the categories in `references/governance-patterns.md` § 6. For each match, apply the appropriate tag. Because the masking policies are attached to the tags (step 2c.1), the columns are automatically masked upon tagging.
 
 For Dynamic Tables use `ALTER DYNAMIC TABLE` instead of `ALTER TABLE`.
 
@@ -62,7 +62,7 @@ For Dynamic Tables use `ALTER DYNAMIC TABLE` instead of `ALTER TABLE`.
 3. **Find tables** with the `ROW_FILTER_KEY` tag using `INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS`.
 4. **Attach** the row access policy to each table using the tagged column as the policy argument.
 
-Also tag filter columns on RAW/SILVER tables when those layers exist, and attach the row access policy there too.
+Also tag filter columns on RAW and SILVER tables when Full data pipeline is on, and attach the row access policy there too.
 
 ## Step 2c.4: Verify
 
