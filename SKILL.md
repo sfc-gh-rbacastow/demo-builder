@@ -51,7 +51,7 @@ Skip anything already answered in the user's first message. If the user says "de
 **(a) Main form** — one `ask_user_question` call with up to 4 questions:
 1. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
 2. **Build components** (multiSelect; [x] = default ON): [x] Company research · [ ] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app
-3. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [ ] Governance (tags, masking, row access; requires RBAC) · [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables) · [ ] ML pipeline · [x] Full data-test suite (untick for core)
+3. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [x] Governance (tags, masking, row access; requires RBAC) · [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables) · [ ] ML pipeline · [x] Full data-test suite (untick for core)
 4. **Focus** (only if the company has multiple business units): default = primary division
 
 If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note it in the spec echo: "Governance requires RBAC — Standard RBAC auto-selected."

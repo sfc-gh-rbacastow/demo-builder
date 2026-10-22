@@ -10,7 +10,9 @@ Standalone: point me at a demo spec .md. Re-running: `CREATE OR REPLACE` is safe
 
 # Build Governance (demo-builder Phase 2c)
 
-**Runs if "Governance" is ticked at intake** (default OFF). Selecting Governance auto-selects Standard RBAC — this is enforced at intake and noted in the form.
+**Runs if "Governance" is ticked at intake** (default ON). Selecting Governance auto-selects Standard RBAC — this is enforced at intake and noted in the form.
+
+**BYO path:** governance tags only the columns detected as PII or financial in the user's existing tables. It never creates fake data or adds columns to the user's database.
 
 **Requires:** Standard RBAC (Phase 2b) and GOLD tables. On the default path, GOLD exists from Phase 2 generate-data. On the pipeline path, GOLD exists after Phase 3 Step 3.2 (GOLD Dynamic Tables).
 

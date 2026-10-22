@@ -95,7 +95,7 @@ Standard RBAC (`build-rbac`, Phase 2b) is its own component, independent of mask
 
 ## Governance
 
-Tag-based governance (Phase 2c, `build-governance`) is optional (default OFF). Selecting it at intake auto-selects Standard RBAC.
+Tag-based governance (Phase 2c, `build-governance`) is ON by default. Selecting it at intake auto-selects Standard RBAC. On the scratch path, generate-data always includes PII columns, financial columns, and a REGION row-filter dimension when Governance is on (which it is by default). On the BYO path, governance tags only the columns detected as PII or financial in the user's existing tables — it never creates fake PII in the user's database.
 
 - All objects live in `<DB>.GOVERNANCE`: tags (`PII_TYPE`, `SENSITIVITY`, `ROW_FILTER_KEY`), masking policies, row access policy, mapping table.
 - **Masking is tag-based:** policies are attached to tags, not to individual columns. Tagging a column auto-applies the matching policy. All policies use `IS_ROLE_IN_SESSION`, never `CURRENT_ROLE() = 'ACCOUNTADMIN'`.

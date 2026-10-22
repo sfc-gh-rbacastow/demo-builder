@@ -29,7 +29,7 @@ Rules:
   - [x] React app
 - Data & governance (ticked):
   - [x] Standard RBAC
-  - [ ] Governance (tags, masking, row access)
+  - [x] Governance (tags, masking, row access)
   - [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables)
   - [ ] ML pipeline
   - [x] Full data-test suite
