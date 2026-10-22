@@ -14,9 +14,8 @@ Standalone: point me at a demo spec .md.
 
 ## GOLD build rule (mutually exclusive paths)
 
-- **Default, GOLD-direct (transforms OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs masking + GOLD tests.
-- **Transforms ON (RAW→[SILVER]→GOLD):** generate-data creates ONLY RAW (plus the SILVER schema if ticked) and must NOT create, pre-create or load any GOLD table. transform-govern builds GOLD exclusively via Dynamic Tables (3.1 SILVER if ticked, 3.2 GOLD DTs), then runs masking + GOLD tests.
-- **Both paths:** masking (financial always, PII if ticked or detected) and the GOLD tests apply to GOLD; with transforms ON, masking also covers RAW and SILVER, applied after the DTs are final.
+- **Default, GOLD-direct (transforms OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs GOLD tests.
+- **Transforms ON (RAW→[SILVER]→GOLD):** generate-data creates ONLY RAW (plus the SILVER schema if ticked) and must NOT create, pre-create or load any GOLD table. transform-govern builds GOLD exclusively via Dynamic Tables (3.1 SILVER if ticked, 3.2 GOLD DTs), then runs GOLD tests.
 
 **Goal:** Create the database and realistic synthetic data. By default the data is generated directly into GOLD tables. Only when **RAW→GOLD transforms** is ticked at intake does it land in RAW first.
 
@@ -37,6 +36,16 @@ CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.SILVER;   -- only if transforms AND 
 CREATE SCHEMA IF NOT EXISTS <CUSTOMER>_DEMO.ML;       -- only if ML
 CREATE WAREHOUSE IF NOT EXISTS <CUSTOMER>_WH WITH WAREHOUSE_SIZE = 'MEDIUM' AUTO_SUSPEND = 120 AUTO_RESUME = TRUE;
 ```
+
+### Governance-aware columns (if Governance ticked at intake)
+
+When Governance is selected, the generated tables **must** include PII, sensitive, and row-filter columns so governance has something to protect. See `references/data-generation.md` § "Governance-aware columns" for the full list and fake-data patterns. Key additions:
+
+- **DIM_CUSTOMER** (or the main person dimension): add `FULL_NAME`, `EMAIL`, `PHONE_NUMBER`, `MAILING_ADDRESS`, `DATE_OF_BIRTH`, `SSN_LAST4`, `CREDIT_LIMIT`. All fake — never real people's data.
+- **Every fact table**: ensure financial columns (UNIT_COST, GROSS_MARGIN, MARGIN_PCT, etc.) are present.
+- **REGION column**: add to every fact table and DIM_CUSTOMER. Use 4-6 realistic regions. The governance phase uses this as the row-filter dimension.
+
+These columns are generated alongside the standard columns in Steps 2.2-2.3 — not added later.
 
 ### Step 2.2: Design tables
 

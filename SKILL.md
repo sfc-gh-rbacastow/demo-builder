@@ -5,7 +5,7 @@ description: "Build end-to-end Snowflake demo environments for SE customer engag
 
 # Demo Builder
 
-Build production-quality Snowflake demo environments for SE customer engagements. Scratch path: synthetic data generated directly into GOLD tables (RAW → SILVER → GOLD Dynamic Tables are an optional component), masking policies, semantic view, Cortex Search, Cortex Agents, a branded React app, and architecture diagrams. BYO path: the same AI layer and app built on the user's existing gold-layer databases.
+Build production-quality Snowflake demo environments for SE customer engagements. Scratch path: synthetic data generated directly into GOLD tables (RAW → SILVER → GOLD Dynamic Tables are an optional component), tag-based governance (masking, row access, entitlement roles), semantic view, Cortex Search, Cortex Agents, a branded React app, and architecture diagrams. BYO path: the same AI layer and app built on the user's existing gold-layer databases.
 
 ## When to Use
 
@@ -25,7 +25,8 @@ Each phase is its own skill, run sequentially in the main session. No background
 | 1 | `research-company/SKILL.md` | if Company research |
 | 2 | `generate-data/SKILL.md` | scratch |
 | 2b | `build-rbac/SKILL.md` | if Standard RBAC (scratch after 2, BYO after 0) |
-| 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if transforms; no role creation |
+| 2c | `build-governance/SKILL.md` | if Governance (after GOLD exists: default after 2b, transforms after 3.2); requires RBAC |
+| 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if transforms; no role/policy creation |
 | 4 | `build-ml/SKILL.md` | if ML pipeline |
 | 5 | `build-ai-layer/SKILL.md` | always; includes search docs + service (STOP 2) |
 | 6 | `build-architecture/SKILL.md` | if Architecture diagrams |
@@ -48,7 +49,7 @@ Skip anything already answered in the user's first message. If the user says "de
 **(a) Main form:**
 - **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
 - **Data size** (scratch): small (~5K) | medium (~50-200K) [default] | large (500K+)
-- **Components** (multiSelect; [x] = default ON): [x] Company research · [x] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app · [x] Standard RBAC (database access roles per schema + {DB}_ANALYST / _ENGINEER / _ADMIN functional roles; independent of masking) · [ ] ML pipeline · [ ] RAW→GOLD transforms (RAW + Dynamic Tables + RAW tests; default = generate GOLD directly) · [ ] SILVER layer (only with transforms) · [ ] PII masking (financial masking is always on) · [x] Full data-test suite (untick for core)
+- **Components** (multiSelect; [x] = default ON): [x] Company research · [x] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app · [x] Standard RBAC (database access roles per schema + {DB}_ANALYST / _ENGINEER / _ADMIN functional roles; independent of governance) · [ ] Governance (tags, masking, row access — requires RBAC; selecting this auto-selects Standard RBAC) · [ ] ML pipeline · [ ] RAW→GOLD transforms (RAW + Dynamic Tables + RAW tests; default = generate GOLD directly) · [ ] SILVER layer (only with transforms) · [x] Full data-test suite (untick for core)
 - **Focus** (only if the company has multiple business units): default = primary division
 
 **(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline, current-state source systems, include future state.
@@ -66,7 +67,7 @@ CREATE STAGE IF NOT EXISTS <DB>.PUBLIC.ARTIFACTS
 ```
 Log it under `-- Phase 0: Environment setup` in the SQL log with start/end timestamps.
 
-BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then Phase 5.
+BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then Phase 2c (if Governance), then Phase 5.
 
 ## Phase Order
 
@@ -74,15 +75,15 @@ Every phase runs sequentially in the main session. No phases run in the backgrou
 
 ```
 Step 0 Intake ─► write spec                                  STOP 1 of 2
-  ├─► [BYO] 0 introspection ─► [2b RBAC] ─► 5
+  ├─► [BYO] 0 introspection ─► [2b RBAC] ─► [2c GOVERNANCE] ─► 5
   └─► 1 research (fills spec: branding, personas, source systems)
         └─► 2 generate-data
               default:    GOLD dims ─► GOLD facts               (no RAW/SILVER)
               transforms: RAW dims ─► RAW facts ─► 2.4 RAW tests (no GOLD objects)
                 └─► [2b RBAC if ticked: access roles + functional roles, future grants]
                 └─► 3 transform-govern (always on scratch)
-                      default:    3.3 masking ─► 3.4 GOLD tests
-                      transforms: [3.1 SILVER] ─► 3.2 GOLD DTs ─► 3.3 masking ─► 3.4 GOLD tests
+                      default:    [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
+                      transforms: [3.1 SILVER] ─► 3.2 GOLD DTs ─► [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
                         └─► [4 ML if ticked]
                               └─► 5 AI layer: search docs ─► SV ─► search svc ─► agents
                                                                     STOP 2 of 2
@@ -91,7 +92,7 @@ Step 0 Intake ─► write spec                                  STOP 1 of 2
                                                 └─► final assembly + review
 ```
 
-Skip rules: Company research OFF → skip 1. Standard RBAC OFF → skip 2b (AI-layer grants then go to ACCOUNTADMIN only). ML OFF → skip 4. Cortex Search OFF → skip search docs and search service in Phase 5. Architecture OFF → skip 6. React app OFF → skip 7. Transforms OFF → no RAW/SILVER, skip 2.4, 3.1, 3.2. SILVER needs transforms. Phase 3 is never skipped on scratch.
+Skip rules: Company research OFF → skip 1. Standard RBAC OFF → skip 2b (AI-layer grants then go to ACCOUNTADMIN only). Governance OFF → skip 2c. Governance requires RBAC: selecting Governance at intake auto-selects Standard RBAC. ML OFF → skip 4. Cortex Search OFF → skip search docs and search service in Phase 5. Architecture OFF → skip 6. React app OFF → skip 7. Transforms OFF → no RAW/SILVER, skip 2.4, 3.1, 3.2. SILVER needs transforms. Phase 3 is never skipped on scratch.
 
 ## Stopping Points
 
@@ -132,7 +133,7 @@ Scratch produces every item selected at intake; BYO produces 5-12.
 1. Database with GOLD and ANALYTICS (+ RAW / SILVER / ML when ticked)
 2. Synthetic data, 2-3 years, PK/FK declared: in GOLD by default, in RAW only with transforms
 3. GOLD Dynamic Tables, only with transforms
-4. Financial masking (+ PII if selected or detected) on every layer that exists
+4. Tag-based governance (if selected): tags, masking policies, row access policy, entitlement roles, demo proof query
 5. Standard RBAC (if selected): `<SCHEMA>_R/_RW/_DDL` database roles and `{DB}_ANALYST/_ENGINEER/_ADMIN` functional roles
 6. Semantic view with 20+ VQRs
 7. Cortex Search service (if selected)

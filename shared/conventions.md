@@ -95,7 +95,15 @@ Standard RBAC (`build-rbac`, Phase 2b) is its own component, independent of mask
 
 ## Governance
 
-Financial masking (cost, margin, pricing) is on for every scratch build; it is shown with `<DB>_ANALYST` when Standard RBAC ran. PII masking only if ticked or PII columns were generated. Policies go on GOLD, plus RAW and SILVER when those layers exist, applied after the Dynamic Tables are final.
+Tag-based governance (Phase 2c, `build-governance`) is optional (default OFF). Selecting it at intake auto-selects Standard RBAC.
+
+- All objects live in `<DB>.GOVERNANCE`: tags (`PII_TYPE`, `SENSITIVITY`, `ROW_FILTER_KEY`), masking policies, row access policy, mapping table.
+- **Masking is tag-based:** policies are attached to tags, not to individual columns. Tagging a column auto-applies the matching policy. All policies use `IS_ROLE_IN_SESSION`, never `CURRENT_ROLE() = 'ACCOUNTADMIN'`.
+- **Row access is direct-attach:** the `ROW_FILTER_KEY` tag identifies which tables carry the filter dimension; governance uses the tag inventory to find them and attaches the row access policy to each table directly (not via the tag).
+- **Entitlement roles** (`{DB}_PII_VIEWER`, `{DB}_NON_PII_VIEWER`, `{DB}_ALL_ROWS`) layer onto the functional roles from Phase 2b.
+- APPLY TAG / APPLY MASKING POLICY / APPLY ROW ACCESS POLICY go to the admin role only.
+- When Governance is on, generate-data must include PII columns, financial columns, and a REGION row-filter dimension.
+- The demo proof query — same SQL run as ADMIN, ANALYST, ENGINEER — shows three different results. It goes in the final summary and as a suggested demo question.
 
 ## Test tiers (`data-testing.md`)
 

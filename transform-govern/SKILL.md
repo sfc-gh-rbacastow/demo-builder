@@ -1,28 +1,26 @@
 ---
 name: transform-govern
-description: "Child of demo-builder (Phase 3). Always runs on scratch builds: builds GOLD via Dynamic Tables only when RAW→GOLD transforms is ticked, then applies masking policies and tests GOLD. Roles come from build-rbac (Phase 2b). Runs standalone given a demo spec .md path. Triggers: demo governance, demo masking, demo dynamic tables, test demo gold layer."
+description: "Child of demo-builder (Phase 3). Always runs on scratch builds: builds GOLD via Dynamic Tables only when RAW→GOLD transforms is ticked, then tests GOLD. No masking or governance — that is Phase 2c (build-governance). Runs standalone given a demo spec .md path. Triggers: demo dynamic tables, test demo gold layer, transform gold layer."
 parent_skill: demo-builder
 ---
 
 Requires: spec `## Intake`, `## Environment`, `### Phase 2: Data generation` outputs; with transforms ON, also Phase 2 RAW tests passed.
-Produces: transforms ON: SILVER DTs (if ticked) and GOLD DTs with `scheduling_state` ACTIVE. Both paths: masking policies, GOLD test results. Creates no roles; masking tests use `{DB}_ANALYST` from Phase 2b when Standard RBAC ran. Writes `### Phase 3: Transform & govern` and appends `-- Phase 3` SQL to the log.
+Produces: transforms ON: SILVER DTs (if ticked) and GOLD DTs with `scheduling_state` ACTIVE. Both paths: GOLD test results. Creates no roles or policies; governance (Phase 2c) owns all tag/masking/row-access work. Writes `### Phase 3: Transform & govern` and appends `-- Phase 3` SQL to the log.
 Standalone: point me at a demo spec .md.
 
 # Transform + Govern (demo-builder Phase 3)
 
-**Always runs (scratch path); Steps 3.1-3.2 only if RAW→GOLD transforms.** Masking (3.3) and GOLD tests (3.4) run on every scratch build.
+**Always runs (scratch path); Steps 3.1-3.2 only if RAW→GOLD transforms.** GOLD tests (3.3) run on every scratch build. Masking and governance are handled by Phase 2c (build-governance), not here.
 
 ## GOLD build rule (mutually exclusive paths)
 
-- **Default, GOLD-direct (transforms OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs masking + GOLD tests.
-- **Transforms ON (RAW→[SILVER]→GOLD):** generate-data creates ONLY RAW (plus the SILVER schema if ticked) and must NOT create, pre-create or load any GOLD table. transform-govern builds GOLD exclusively via Dynamic Tables (3.1 SILVER if ticked, 3.2 GOLD DTs), then runs masking + GOLD tests.
-- **Both paths:** masking (financial always, PII if ticked or detected) and the GOLD tests apply to GOLD; with transforms ON, masking also covers RAW and SILVER, applied after the DTs are final.
+- **Default, GOLD-direct (transforms OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs GOLD tests.
+- **Transforms ON (RAW→[SILVER]→GOLD):** generate-data creates ONLY RAW (plus the SILVER schema if ticked) and must NOT create, pre-create or load any GOLD table. transform-govern builds GOLD exclusively via Dynamic Tables (3.1 SILVER if ticked, 3.2 GOLD DTs), then runs GOLD tests.
+- **Both paths:** GOLD tests run after GOLD exists. If Governance (Phase 2c) is selected, it runs between GOLD creation and GOLD tests — the orchestrator handles the ordering.
 
-**Goal:** Apply masking and test GOLD on every scratch build. Steps 3.1-3.2 (SILVER and GOLD Dynamic Tables) run only when RAW→GOLD transforms is ticked. On the default path, the GOLD tables already exist from generate-data Steps 2.2-2.3.
+**Goal:** Build GOLD (via Dynamic Tables when transforms ON) and test it. Steps 3.1-3.2 (SILVER and GOLD Dynamic Tables) run only when RAW→GOLD transforms is ticked. On the default path, the GOLD tables already exist from generate-data Steps 2.2-2.3.
 
-**Load** `references/governance-patterns.md` for masking policy patterns.
-
-Read the transforms, SILVER and PII flags and the test tier from `## Intake`, and Phase 2's tables from `### Phase 2: Data generation`.
+Read the transforms, SILVER flags and the test tier from `## Intake`, and Phase 2's tables from `### Phase 2: Data generation`.
 
 **Guard (transforms ON):** before Step 3.1, run `SHOW TABLES IN SCHEMA <DB>.GOLD`. If any row has `is_dynamic = 'N'` (a plain table, not a Dynamic Table), stop and report it; do not build over it.
 
@@ -48,13 +46,7 @@ GOLD layer should produce:
 - **Fact tables**: FACT_SALES, FACT_ORDERS, FACT_INVENTORY, etc. with computed metrics (margins, net revenue, etc.)
 - **Aggregate tables**: Weekly/monthly rollups if useful for the semantic view
 
-### Step 3.3: Masking policies
-
-Roles are not created here. Standard RBAC (Phase 2b, `../build-rbac/SKILL.md`) owns all role creation; its future grants already cover the Dynamic Tables built in 3.2.
-
-Create masking policies for financial columns (cost, margin, pricing) on every build. Add PII masking (email, phone, SSN) only if "PII masking" was ticked at intake or PII columns were generated. Apply the policies to the GOLD tables, plus RAW and SILVER when those layers exist. On the transforms path, apply them only after the GOLD Dynamic Tables are final. See `references/governance-patterns.md` for templates.
-
-### Step 3.4: Test GOLD layer (always runs)
+### Step 3.3: Test GOLD layer (always runs)
 
 **Load** `../shared/data-testing.md`. The GOLD layer is what the semantic view and agent will query. If the data is wrong here, the entire demo breaks.
 
@@ -64,7 +56,6 @@ Use the test tier selected at intake (full by default; core if "Full data-test s
 
 Verify on either path:
 - Computed metrics (margins, aggregates, rates) are mathematically correct
-- Masking works: query as `{DB}_ANALYST` (with `USE SECONDARY ROLES NONE`), confirm NULLs on masked columns. If Standard RBAC was not ticked, note that the role test was skipped.
 - All planned VQR queries return sensible results against GOLD BEFORE creating the semantic view
 - JOINs between GOLD fact and dimension tables produce correct, non-duplicated results
 
@@ -86,5 +77,5 @@ Show the results inline and continue. If a test fails, fix and re-test; do not p
 
 - Status: done / failed
 - Dynamic Tables (FQNs, scheduling_state) or "none (GOLD-direct)"
-- Masking policies created, with the columns they cover
 - GOLD test results summary (tier used)
+- Notes: governance (tags, masking, row access) is handled by Phase 2c if selected

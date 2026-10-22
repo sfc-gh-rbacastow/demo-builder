@@ -43,7 +43,7 @@ GRANT CREATE SEMANTIC VIEW, CREATE CORTEX SEARCH SERVICE, CREATE AGENT
 
 ## Functional roles
 
-These roles are designed so governance (Phase 3 masking policies) can layer on top without changes: ADMIN gets full rights on every schema, ANALYST and ENGINEER are read-oriented on curated data and never see RAW/SILVER directly.
+These roles are designed so governance (Phase 2c tag-based masking + row access) can layer on top without changes: ADMIN gets full rights on every schema, ANALYST and ENGINEER are read-oriented on curated data and never see RAW/SILVER directly.
 
 ```sql
 CREATE ROLE IF NOT EXISTS <DB>_ANALYST  COMMENT = 'Reads curated data (GOLD, ANALYTICS[, ML]) and AI objects';

@@ -21,7 +21,8 @@ After phases that create Snowflake objects, verify with SHOW or DESCRIBE:
 |---|---|
 | 2 Data generation | Database, schemas, all tables (SHOW TABLES IN SCHEMA) — count matches expected |
 | 2b Standard RBAC | `SHOW DATABASE ROLES IN DATABASE <DB>` has `_R/_RW/_DDL` for every data schema; `SHOW ROLES LIKE '<DB>_%'` has ANALYST, ENGINEER, ADMIN; `SHOW GRANTS OF ROLE <DB>_ADMIN` includes SYSADMIN; access matrix (§ 4) passes |
-| 3 Transform & govern | Dynamic Tables if transforms ON (SHOW DYNAMIC TABLES), masking policies (SHOW MASKING POLICIES), masking shows NULLs as `<DB>_ANALYST` |
+| 2c Governance | Tags exist (SHOW TAGS IN SCHEMA <DB>.GOVERNANCE); masking policies exist (SHOW MASKING POLICIES IN SCHEMA <DB>.GOVERNANCE); row access policy exists; entitlement roles exist (SHOW ROLES LIKE '<DB>_%VIEWER' / '<DB>_ALL_ROWS'); governance access matrix (§ 6) passes |
+| 3 Transform & govern | Dynamic Tables if transforms ON (SHOW DYNAMIC TABLES); GOLD tests pass |
 | 4 ML | ML schema objects |
 | 5 AI layer | Semantic view (DESCRIBE SEMANTIC VIEW), search service (SHOW CORTEX SEARCH SERVICES), agents (SHOW AGENTS); if Standard RBAC, `SHOW GRANTS TO ROLE <DB>_ANALYST` lists them |
 | 7 Demo app | Application service (after deploy) |
@@ -48,14 +49,30 @@ After Phase 2b, test each functional role against each schema, one check per bat
 
 Skip columns for schemas that don't exist. BYO: ANALYST reads, ENGINEER writes, and ADMIN creates in each source schema. Every cell must match; a role that can read something it should not is a failure. Restore `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;` afterwards.
 
-### 5. Teardown covers every RBAC role (if Standard RBAC)
+### 5. Teardown covers every RBAC and governance role (if Standard RBAC / Governance)
 
 After final assembly produces the teardown SQL, verify it lists every role the setup SQL creates:
 1. Extract all `CREATE ROLE` and `CREATE DATABASE ROLE` names from `{customer}_demo_setup.sql`.
 2. Extract all `DROP ROLE` and `DROP DATABASE ROLE` names from `{customer}_demo_teardown.sql`, plus all `REVOKE ROLE ... FROM USER` names.
-3. Every role in the setup must appear in both a REVOKE and a DROP in the teardown. Any missing role is a failure — add it before finishing.
+3. Every role in the setup must appear in both a REVOKE and a DROP in the teardown. Any missing role is a failure — add it before finishing. This includes entitlement roles (`{DB}_PII_VIEWER`, `{DB}_NON_PII_VIEWER`, `{DB}_ALL_ROWS`) when Governance ran.
 
-On BYO, the teardown must drop only roles demo-builder created (the three functional roles and the per-schema access database roles). It must NOT drop any pre-existing roles from the user's databases.
+On BYO, the teardown must drop only roles demo-builder created (the three functional roles, the per-schema access database roles, and the entitlement roles when Governance ran). It must NOT drop any pre-existing roles from the user's databases.
+
+### 6. Governance access matrix (if Governance)
+
+After Phase 2c, test each functional role for both row access and masking. Run sequentially, one batch per role, each starting `USE ROLE <role>; USE SECONDARY ROLES NONE; USE WAREHOUSE <WH>;`. Queries are in `build-governance/references/governance-patterns.md` § "Access-matrix test".
+
+| Check | ADMIN | ANALYST | ENGINEER |
+|---|---|---|---|
+| Row count (all regions vs. subset) | all regions | all regions | 2-3 regions only |
+| PII column (real value vs. masked) | real value | `***MASKED***` | `***MASKED***` |
+| Financial column (real value vs. NULL) | real value | NULL | NULL |
+
+Every cell must match. Additionally verify:
+- Tags are applied: `SELECT * FROM TABLE(INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('<DB>.GOVERNANCE.PII_TYPE', 'TAG'))` returns expected columns.
+- Row access policy is attached: `SELECT * FROM TABLE(INFORMATION_SCHEMA.POLICY_REFERENCES(POLICY_NAME => '<DB>.GOVERNANCE.ROW_FILTER'))` returns expected tables.
+
+Restore `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;` afterwards.
 
 When a verification check fails:
 1. Log the failure: which check, what was expected, what was found.

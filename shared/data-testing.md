@@ -204,15 +204,34 @@ SHOW DYNAMIC TABLES IN SCHEMA <DB>.GOLD;
 -- All should have scheduling_state = 'ACTIVE' and rows > 0
 ```
 
-### 6.2 Masking Verification
+### 6.2 Masking & Row Access Verification (only if Governance, Phase 2c)
+
+Run the full access-matrix test from `build-governance/references/governance-patterns.md` § "Access-matrix test". Verify all nine cells:
+
 ```sql
-USE ROLE <DB>_ANALYST;          -- from build-rbac (Phase 2b)
+-- ADMIN: all rows, unmasked
+USE ROLE <DB>_ADMIN;
 USE SECONDARY ROLES NONE;
-SELECT * FROM <DB>.GOLD.<TABLE> LIMIT 5;
--- Financial columns should be NULL, PII columns should be '***MASKED***'
+SELECT COUNT(DISTINCT REGION) AS REGIONS, MAX(EMAIL) AS PII, SUM(GROSS_MARGIN) AS FIN FROM <DB>.GOLD.<TABLE>;
+-- expect: all regions, real email, real margin
+
+-- ANALYST: all rows, masked
+USE ROLE <DB>_ANALYST;
+USE SECONDARY ROLES NONE;
+SELECT COUNT(DISTINCT REGION) AS REGIONS, MAX(EMAIL) AS PII, SUM(GROSS_MARGIN) AS FIN FROM <DB>.GOLD.<TABLE>;
+-- expect: all regions, '***MASKED***', NULL
+
+-- ENGINEER: filtered rows, masked
+USE ROLE <DB>_ENGINEER;
+USE SECONDARY ROLES NONE;
+SELECT COUNT(DISTINCT REGION) AS REGIONS, MAX(EMAIL) AS PII, SUM(GROSS_MARGIN) AS FIN FROM <DB>.GOLD.<TABLE>;
+-- expect: 2-3 regions only, '***MASKED***', NULL
+
 USE ROLE ACCOUNTADMIN;
 USE SECONDARY ROLES ALL;
 ```
+
+If Governance was not selected, skip this section.
 
 ### 6.3 Pre-VQR Testing
 Run every planned VQR query directly against GOLD tables BEFORE creating the semantic view. Every query must return sensible, non-empty results.

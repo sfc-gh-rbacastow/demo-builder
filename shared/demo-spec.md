@@ -28,10 +28,10 @@ Rules:
   - [x] Architecture diagrams
   - [x] React app
   - [x] Standard RBAC
+  - [ ] Governance (tags, masking, row access)
   - [ ] ML pipeline
   - [ ] RAW→GOLD transforms
   - [ ] SILVER layer
-  - [ ] PII masking
 - Test tier: full | core
 - Search doc types: {policies, reports, ...}
 
@@ -41,6 +41,8 @@ Rules:
 - Warehouse: {CUSTOMER}_WH (MEDIUM)
 - Access roles (if Standard RBAC): {DB}.<SCHEMA>_R / _RW / _DDL per data schema
 - Functional roles (if Standard RBAC): {DB}_ANALYST, {DB}_ENGINEER, {DB}_ADMIN → SYSADMIN
+- Entitlement roles (if Governance): {DB}_PII_VIEWER, {DB}_NON_PII_VIEWER, {DB}_ALL_ROWS
+- Governance schema (if Governance): {DB}.GOVERNANCE
 - Connection: {connection name}
 - Workdir: {path}
 - SQL log: {workdir}/{customer}_sql_log.sql
@@ -78,6 +80,7 @@ Rules:
 ### Phase 1: Research & discovery
 ### Phase 2: Data generation
 ### Phase 2b: Standard RBAC
+### Phase 2c: Governance
 ### Phase 3: Transform & govern
 ### Phase 4: ML
 ### Phase 5a: Search docs
