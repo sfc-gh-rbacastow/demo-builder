@@ -109,7 +109,7 @@ Test each agent with 2-3 of its sample questions and report results. Append ever
 
 ### Semantic view DDL fails
 1. `comment` must be lowercase: `comment = '...'`.
-2. `ai_sql_generation` must be a tuple: `ai_sql_generation = (INSTRUCTIONS => '...')`.
+2. `AI_SQL_GENERATION` must be a bare string: `AI_SQL_GENERATION '<instructions>'` — NOT tuple syntax.
 3. Run `DESCRIBE TABLE` on every referenced table. Phantom columns are the most common error.
 4. Bisect: remove tables, metrics, or VQRs until it compiles, then re-add one at a time.
 5. Fall back to `SYSTEM$CREATE_SEMANTIC_VIEW_FROM_YAML`.
