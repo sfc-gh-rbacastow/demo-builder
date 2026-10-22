@@ -77,10 +77,9 @@ Rules:
 ### Phase 2: Data generation
 ### Phase 3: Transform & govern
 ### Phase 4: ML
-### Phase 5a: Search docs (background)
+### Phase 5a: Search docs
 ### Phase 5: AI layer
 ### Phase 6: Architecture diagrams
-### Phase 7a: App scaffold (background)
 ### Phase 7: Demo app
 ```
 

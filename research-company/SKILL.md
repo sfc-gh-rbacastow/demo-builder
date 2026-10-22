@@ -1,6 +1,6 @@
 ---
 name: research-company
-description: "Child of demo-builder (Phase 1). Runs standalone given a demo spec .md path, or interactively given a company name. Research a company and summarize how Snowflake fits their business, including business units and personas to target. Use when: user names a company and wants a profile, industry context, competitive landscape, or Snowflake positioning, or demo-builder runs it as a background step after intake. Triggers: research company, company research, company overview, prospect research, account research, company profile, tell me about [company], how does Snowflake fit [company], industry pain points, competitive landscape, what does [company] do, prep for meeting, discovery prep, account planning."
+description: "Child of demo-builder (Phase 1). Runs standalone given a demo spec .md path, or interactively given a company name. Research a company and summarize how Snowflake fits their business, including business units and personas to target. Use when: user names a company and wants a profile, industry context, competitive landscape, or Snowflake positioning, or demo-builder runs it inline after intake. Triggers: research company, company research, company overview, prospect research, account research, company profile, tell me about [company], how does Snowflake fit [company], industry pain points, competitive landscape, what does [company] do, prep for meeting, discovery prep, account planning."
 parent_skill: demo-builder
 ---
 
@@ -29,7 +29,7 @@ If the user hasn't already provided a company name, ask for one. Accept a compan
 
 ### Step 2: Research the Company
 
-Run these searches in parallel to gather a comprehensive picture:
+Run these searches to gather a comprehensive picture:
 
 **Company & financials:**
 1. Web search: `"[company]" business overview what do they do`

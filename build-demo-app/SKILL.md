@@ -4,7 +4,7 @@ description: "Child of demo-builder (Phase 7, the last build step). Build and de
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Environment`, `## App`, `## Branding`, `### Phase 5: AI layer` (agent FQNs), GOLD tables (`### Phase 2`/`### Phase 3`, or `### Phase 0` for BYO), and `### Phase 6` done or skipped. Uses `### Phase 7a: App scaffold (background)` if present; if 7a is missing or failed, scaffolds itself.
+Requires: spec `## Environment`, `## App`, `## Branding`, `### Phase 5: AI layer` (agent FQNs), GOLD tables (`### Phase 2`/`### Phase 3`, or `### Phase 0` for BYO), and `### Phase 6` done or skipped. Scaffolds, brands, wires and deploys the app.
 Produces: API routes wired to the agents, the build, the deployed app URL. Writes `### Phase 7: Demo app` and appends `-- Phase 7` SQL/commands to the log.
 Standalone: point me at a demo spec .md.
 
@@ -26,7 +26,7 @@ Deploy a branded React app to Snowflake App Runtime. This is the last build step
 
 **Load** `references/react-app-patterns.md`.
 
-**Order is fixed:** Phase 6 architecture diagrams finish first, the app is last. The scaffold and branding (Steps 7.1-7.2) may already exist from the background subagent `demo-builder` launched at intake: check `### Phase 7a` in the spec and `{workdir}/app` first. Routes, agent wiring and deploy (7.3-7.5) are never done in the background.
+**Order is fixed:** Phase 6 architecture diagrams finish first, the app is last.
 
 ## Workflow
 
@@ -34,9 +34,7 @@ Deploy a branded React app to Snowflake App Runtime. This is the last build step
 
 Start only after Phase 6 is complete (or Architecture diagrams = OFF). The app is the last thing built; nothing else waits on it.
 
-### Step 7.1: Scaffold from template (done in background as Phase 7a if possible)
-
-Skip if `### Phase 7a` shows Status done and `{workdir}/app` exists.
+### Step 7.1: Scaffold from template
 
 Copy `<SKILL_DIR>/assets/app-template/` to `{workdir}/app`. It provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
 
@@ -50,7 +48,7 @@ Fill every `<PLACEHOLDER>` in the copied files using values from the demo spec. 
 
 Do NOT rewrite `chat-sidebar.tsx` from scratch. The SSE parser, Vega-Lite rendering, typewriter effect, and thought-process display are battle-tested; only fill the placeholder and adjust branding.
 
-### Step 7.2: Brand the app (done in background as Phase 7a if possible)
+### Step 7.2: Brand the app
 
 Use the colors, logo and tone in `## Branding` and the title in `## App`. If a value is `pending-research`, read the research brief; otherwise use the defaults in `../shared/conventions.md`. Save the logo to `public/`. Update:
 - `app/globals.css` — brand CSS variables

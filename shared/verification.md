@@ -1,6 +1,6 @@
 # Phase Verification Gates
 
-Run after every phase completes. On failure, mark the phase `failed` in its `### Phase N` subsection, redo it once inline (not as a background agent), and if the retry also fails, stop and tell the user exactly what failed and why.
+Run after every phase completes. On failure, mark the phase `failed` in its `### Phase N` subsection, redo it once, and if the retry also fails, stop and tell the user exactly what failed and why.
 
 ## Checks
 
@@ -29,7 +29,7 @@ Use SHOW/DESCRIBE, not INFORMATION_SCHEMA — it's faster and works cross-schema
 
 ### 3. No unfilled placeholders in the app
 
-After Phase 7a (scaffold + branding) and again after Phase 7 (final app), scan every file in `{workdir}/app/` for the regex pattern `<[A-Z][A-Z_]+>`:
+After Phase 7 (app scaffold, branding and deploy), scan every file in `{workdir}/app/` for the regex pattern `<[A-Z][A-Z_]+>`:
 ```bash
 grep -rn '<[A-Z][A-Z_]*>' {workdir}/app/ --include='*.ts' --include='*.tsx' --include='*.css' --include='*.yml' --include='*.json' | grep -v node_modules | grep -v 'SNOWFLAKE_SECRET_<NAME>'
 ```
@@ -40,7 +40,7 @@ Any match (except `SNOWFLAKE_SECRET_<NAME>` patterns in snowflake.ts comments) m
 When a verification check fails:
 1. Log the failure: which check, what was expected, what was found.
 2. Mark the phase `failed` in its `### Phase N` subsection with the reason.
-3. Redo the phase inline (in the main session, not a background agent).
+3. Redo the phase once.
 4. Re-run verification.
 5. If the retry also fails: stop, show the user the specific failure and ask how to proceed.
 

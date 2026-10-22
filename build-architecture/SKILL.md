@@ -1,6 +1,6 @@
 ---
 name: build-architecture
-description: "Child of demo-builder (Phase 6). Generate current-state and future-state architecture HTML diagrams for a customer demo, branded, with the future-state layers matching what was built. Runs standalone given a demo spec .md path, and as a background subagent from intake. Triggers: demo architecture diagram, current state architecture, future state architecture, demo architecture html."
+description: "Child of demo-builder (Phase 6). Generate current-state and future-state architecture HTML diagrams for a customer demo, branded, with the future-state layers matching what was built. Runs standalone given a demo spec .md path. Triggers: demo architecture diagram, current state architecture, future state architecture, demo architecture html."
 parent_skill: demo-builder
 ---
 
@@ -10,7 +10,7 @@ Standalone: point me at a demo spec .md.
 
 # Build Architecture (demo-builder Phase 6)
 
-Runs before the app (Phase 7). When `demo-builder` starts it in the background at intake, poll for the research brief up to 10 minutes, then proceed with the spec alone. It never asks the user anything.
+Runs before the app (Phase 7) in the main session. Research is already written to the spec before this phase starts.
 
 **Load** `references/architecture-html.md`.
 

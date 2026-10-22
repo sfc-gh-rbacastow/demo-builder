@@ -68,7 +68,7 @@ Build it using the DDL patterns in `references/ai-layer.md`, scoped to the appro
 
 ### Step 5.2: Create unstructured data + Search Service
 
-If the spec's `### Phase 5a: Search docs (background)` outputs show documents already staged, use those and only create the search service here. When run by `demo-builder`, collect that subagent with `agent_output` first. Generate documents yourself only if it failed or produced nothing; use the doc types in `## Intake`.
+Generate the search documents in this phase (Step 5.2), then create the search service. Use the doc types from `## Intake`.
 
 Otherwise, create unstructured content matched to the demo narrative:
 - **Healthcare / senior living**: operations summaries, care quality reviews, market reports, compliance updates

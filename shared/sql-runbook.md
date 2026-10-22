@@ -1,10 +1,10 @@
 # SQL Runbook Templates
 
-Every phase appends each statement it executes to `{workdir}/{customer}_sql_log.sql` under a header `-- Phase N: <name>` (Phase 0 BYO introspection through Phase 7 demo app). Background subagents return their SQL statements; the main session appends them to the log. No phase relies on conversation memory for the log. When the workflow completes (or the user stops), the orchestrator assembles two files from that log, in phase order:
+Every phase appends each statement it executes to `{workdir}/{customer}_sql_log.sql` under a header `-- Phase N: <name>` (Phase 0 BYO introspection through Phase 7 demo app). No phase relies on conversation memory for the log. When the workflow completes (or the user stops), the orchestrator assembles two files from that log, in phase order:
 
 ## Phase timing
 
-Every phase header in the SQL log must include start and end timestamps for later comparison of parallel vs sequential runs:
+Every phase header in the SQL log must include start and end timestamps for run-time comparison across demos:
 
 ```sql
 -- ── Phase 2: Data generation ── start: 2026-10-22T14:03:12Z ──
@@ -14,7 +14,7 @@ Every phase header in the SQL log must include start and end timestamps for late
 -- ── Phase 2: Data generation ── end: 2026-10-22T14:05:47Z ──
 ```
 
-Background phases that run in parallel (6, 7a, 5a) get the same format. The main session writes both the start and end lines — for background agents, the start line is written when the agent is launched and the end line when its output is received and written.
+Every phase gets this format. The main session writes both the start and end lines.
 
 1. **`{customer}_demo_setup.sql`** — every CREATE, INSERT, CALL in execution order with section headers. Safe to re-run from scratch.
 2. **`{customer}_demo_teardown.sql`** — DROP statements in reverse dependency order. Uncommented and ready to run.
