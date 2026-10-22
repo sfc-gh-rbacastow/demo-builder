@@ -46,13 +46,17 @@ All inputs are gathered here. No later phase asks the user for anything except t
 
 Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. Use at most two `ask_user_question` calls:
 
-**(a) Main form:**
-- **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
-- **Data size** (scratch): small (~5K) | medium (~50-200K) [default] | large (500K+)
-- **Components** (multiSelect; [x] = default ON): [x] Company research · [x] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app · [x] Standard RBAC (database access roles per schema + {DB}_ANALYST / _ENGINEER / _ADMIN functional roles; independent of governance) · [ ] Governance (tags, masking, row access — requires RBAC; selecting this auto-selects Standard RBAC) · [ ] ML pipeline · [ ] RAW→GOLD transforms (RAW + Dynamic Tables + RAW tests; default = generate GOLD directly) · [ ] SILVER layer (only with transforms) · [x] Full data-test suite (untick for core)
-- **Focus** (only if the company has multiple business units): default = primary division
+**Never merge or collapse options to fit the 6-option-per-question limit.** The split below is intentional; if a new component is added, move it to the question with fewer options or add a third question.
 
-**(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline, current-state source systems, include future state.
+**(a) Main form** — one `ask_user_question` call with up to 4 questions:
+1. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
+2. **Build components** (multiSelect; [x] = default ON): [x] Company research · [x] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app
+3. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [ ] Governance (tags, masking, row access; requires RBAC) · [ ] RAW→GOLD transforms · [ ] SILVER layer · [ ] ML pipeline · [x] Full data-test suite (untick for core)
+4. **Focus** (only if the company has multiple business units): default = primary division
+
+If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note it in the spec echo: "Governance requires RBAC — Standard RBAC auto-selected."
+
+**(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, data size (scratch; default medium), workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline, current-state source systems, include future state.
 
 **Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, current/future architecture HTML, and the app source (zipped) plus the deployed app URL.
 

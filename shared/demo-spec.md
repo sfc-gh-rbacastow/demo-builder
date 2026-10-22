@@ -21,18 +21,19 @@ Rules:
 - Data size: small | medium | large | {rows}
 - History: {3} years
 - Key source systems: {list} | from research
-- Components (ticked):
+- Build components (ticked):
   - [x] Company research
   - [x] Cortex Search
   - [x] Role-scoped agent (1)
   - [x] Architecture diagrams
   - [x] React app
+- Data & governance (ticked):
   - [x] Standard RBAC
   - [ ] Governance (tags, masking, row access)
-  - [ ] ML pipeline
   - [ ] RAW→GOLD transforms
   - [ ] SILVER layer
-- Test tier: full | core
+  - [ ] ML pipeline
+  - [x] Full data-test suite
 - Search doc types: {policies, reports, ...}
 
 ## Environment
