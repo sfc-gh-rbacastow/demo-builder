@@ -1,26 +1,45 @@
-# App Template (placeholder)
+# Demo App Template
 
-This directory holds the customer-neutral Next.js starter that `build-demo-app` copies for each new demo.
+Generic Next.js 16 + React 19 + Tailwind v4 starter for `build-demo-app`. Copy this directory to `{workdir}/app` and fill the `<PLACEHOLDER>` values from the demo spec.
 
-**Status: not yet populated.** The original template came from a prior customer demo app and has not been sanitized and committed here yet.
+## Tech Stack
 
-## Required contents
+- **Framework:** Next.js 16, React 19, TypeScript
+- **Styling:** Tailwind CSS v4 + shadcn/ui (slate base, CSS variables)
+- **Charts (tabs):** Recharts 3
+- **Charts (chatbot):** Vega-Lite 6 + Vega-Embed 7
+- **Data fetching:** @tanstack/react-query 5
+- **Markdown:** react-markdown + remark-gfm
+- **DB:** snowflake-sdk (SPCS OAuth + local dev)
+- **Runtime:** Snowflake App Runtime (SPCS)
 
-Populate with a sanitized copy of a working demo app. Strip all customer names, logos, data, and table references.
+## Quick Start
 
-| Path | Purpose |
+```bash
+# 1. Copy template
+cp -r assets/app-template/ {workdir}/app
+
+# 2. Fill placeholders (see references/react-app-patterns.md for the full table)
+# Key: <APP_TITLE>, <BRAND_PRIMARY>, <BRAND_NAV_BG>, <BRAND_ACCENT>,
+#      <AGENT_DB>, <AGENT_SCHEMA>, <AGENT_NAME>, <LOGO_FILE>, etc.
+
+# 3. Add logo to public/
+cp customer-logo.png {workdir}/app/public/
+
+# 4. Build and deploy
+cd {workdir}/app && npm ci --include=dev && npm run build
+snow app deploy --connection <connection>
+```
+
+## Key Files
+
+| File | What to customize |
 |---|---|
-| `components/chat-sidebar.tsx` | SSE chatbot (streaming, thought process, Vega-Lite charts, tables, chat history). Must be copied, never rewritten. |
-| `app/api/agent/route.ts` | SSE proxy to the Cortex Agent REST API |
-| `app/api/dashboard/route.ts` | Example data route using `lib/snowflake.ts` |
-| `app/layout.tsx`, `app/page.tsx`, `app/globals.css` | Shell, tab container, brand CSS variables |
-| `components/app-header.tsx` | Logo, subtitle, theme toggle |
-| `lib/constants.ts`, `lib/snowflake.ts`, `lib/utils.ts` | App title, logo path, chart colors, DB helper |
-| `postcss.config.mjs` | Required for Tailwind v4 |
-| `app.yml`, `package.json` | App Runtime manifest and dependencies |
+| `lib/constants.ts` | App title, subtitle, logo path, chart colors |
+| `app/globals.css` | Brand CSS variables (`:root` block) |
+| `app/api/agent/route.ts` | Agent FQN (AGENT_PATH constant) |
+| `app/page.tsx` | Tabs — add entries to TABS array |
+| `components/chat-sidebar.tsx` | localStorage key only — **never rewrite** |
+| `app.yml` | Deployment manifest |
 
-Replace customer-specific values with `<CUSTOMER>`, `<DB>`, `<AGENT_NAME>` placeholders.
-
-## Until populated
-
-`build-demo-app` falls back to scaffolding from `build-demo-app/references/react-app-patterns.md`. The chatbot SSE parser is the highest-risk piece to recreate, so populate this directory before relying on that fallback.
+See `references/react-app-patterns.md` for the full construction guide.

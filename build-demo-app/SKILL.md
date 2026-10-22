@@ -38,9 +38,17 @@ Start only after Phase 6 is complete (or Architecture diagrams = OFF). The app i
 
 Skip if `### Phase 7a` shows Status done and `{workdir}/app` exists.
 
-Copy `<SKILL_DIR>/assets/app-template/` (or the template named in `## App`) to the customer's project folder. It provides Next.js + React + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, charts, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
+Copy `<SKILL_DIR>/assets/app-template/` to `{workdir}/app`. It provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
 
-If `assets/app-template/` contains only its README (not yet populated), stop and tell the user. Do not rewrite `chat-sidebar.tsx` from scratch without their explicit agreement.
+Fill every `<PLACEHOLDER>` in the copied files using values from the demo spec. See `references/react-app-patterns.md` for the full placeholder table. Key files to fill:
+- `app.yml` — `<CUSTOMER_UPPER>`, `<USERNAME>`, `<WAREHOUSE>`, `<APP_TITLE>`, `<APP_DESCRIPTION>`, `<LOGO_FILE>`
+- `app/globals.css` — `<BRAND_PRIMARY>`, `<BRAND_NAV_BG>`, `<BRAND_ACCENT>`
+- `lib/constants.ts` — `<APP_TITLE>`, `<APP_SUBTITLE>`, `<LOGO_FILE>`, brand colors in `CHART_COLORS`
+- `app/api/agent/route.ts` — `<AGENT_DB>`, `<AGENT_SCHEMA>`, `<AGENT_NAME>`
+- `components/chat-sidebar.tsx` — `<CHAT_STORAGE_KEY>`
+- `app/layout.tsx` — `<APP_DESCRIPTION>`
+
+Do NOT rewrite `chat-sidebar.tsx` from scratch. The SSE parser, Vega-Lite rendering, typewriter effect, and thought-process display are battle-tested; only fill the placeholder and adjust branding.
 
 ### Step 7.2: Brand the app (done in background as Phase 7a if possible)
 
