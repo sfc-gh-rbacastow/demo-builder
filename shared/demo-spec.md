@@ -23,7 +23,7 @@ Rules:
 - Key source systems: {list} | from research
 - Build components (ticked):
   - [x] Company research
-  - [x] Cortex Search
+  - [ ] Cortex Search
   - [x] Role-scoped agent (1)
   - [x] Architecture diagrams
   - [x] React app
