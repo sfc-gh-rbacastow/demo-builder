@@ -29,8 +29,8 @@ Each phase is its own skill, run sequentially in the main session. No background
 | 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if pipeline; no role/policy creation |
 | 4 | `build-ml/SKILL.md` | if ML pipeline |
 | 5 | `build-ai-layer/SKILL.md` | always; includes search docs + service (STOP 2) |
-| 6 | `build-architecture/SKILL.md` | if Architecture diagrams |
-| 7 | `build-demo-app/SKILL.md` | if React app; last |
+| 7 | `build-demo-app/SKILL.md` | if React app |
+| 6 | `build-architecture/SKILL.md` | if Architecture diagrams; runs after all objects exist |
 
 Orchestration rule: before each phase, check that its `Requires:` line is satisfied by the spec. If anything is missing, stop and report it. Never pass context through conversation memory: phases read and write the spec.
 
@@ -56,9 +56,9 @@ Skip anything already answered in the user's first message. If the user says "de
 
 If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note it in the spec echo: "Governance requires RBAC — Standard RBAC auto-selected."
 
-**(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, data size (scratch; default medium), workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline, current-state source systems, include future state.
+**(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, data size (scratch; default medium), workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline.
 
-**Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, current/future architecture HTML, and the app source (zipped) plus the deployed app URL.
+**Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, architecture diagram HTML, and the app source (zipped) plus the deployed app URL.
 
 Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime` and `Artifact stage`. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary.
 
@@ -91,8 +91,8 @@ Step 0 Intake ─► write spec                                  STOP 1 of 2
                         └─► [4 ML if ticked]
                               └─► 5 AI layer: search docs ─► SV ─► search svc ─► agents
                                                                     STOP 2 of 2
-                                    └─► 6 architecture HTML
-                                          └─► 7 app: scaffold, brand, tabs, routes, build, deploy (LAST)
+                                    └─► 7 app: scaffold, brand, tabs, routes, build, deploy
+                                          └─► 6 architecture diagram (introspects all objects)
                                                 └─► final assembly + review
 ```
 
@@ -122,8 +122,7 @@ PUT file://{workdir}/{customer}_demo_setup.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_
 PUT file://{workdir}/{customer}_demo_teardown.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 PUT file://{workdir}/{customer}_test_queries.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 PUT file://{workdir}/research-{customer}.md @<DB>.PUBLIC.ARTIFACTS/research/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
-PUT file://{workdir}/current-state-architecture.html @<DB>.PUBLIC.ARTIFACTS/architecture/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
-PUT file://{workdir}/future-state-architecture.html @<DB>.PUBLIC.ARTIFACTS/architecture/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+PUT file://{workdir}/demo-architecture.html @<DB>.PUBLIC.ARTIFACTS/architecture/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 PUT file://{workdir}/app.zip @<DB>.PUBLIC.ARTIFACTS/app/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 ```
 
@@ -142,7 +141,7 @@ Scratch produces every item selected at intake; BYO produces 5-12.
 6. Semantic view with 20+ VQRs
 7. Cortex Search service (if selected)
 8. General agent + role-scoped agent (if selected)
-9. Current/future-state architecture HTML (if selected)
+9. Architecture diagram HTML showing all demo objects (if selected)
 10. Branded React app on App Runtime (if selected), built last
 11. `{customer}_demo_setup.sql`
 12. `{customer}_demo_teardown.sql`

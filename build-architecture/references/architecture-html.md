@@ -1,113 +1,115 @@
-# Architecture HTML Diagram Patterns
+# Architecture Diagram — Introspection-Based Layout
 
-## Overview
+## Purpose
 
-Create two self-contained HTML files per demo:
-1. `current-state-architecture.html` — Customer's fragmented current landscape
-2. `future-state-architecture.html` — Snowflake-powered future state
+Produce a single self-contained HTML file (`demo-architecture.html`) that shows every Snowflake object the demo created. Nothing client-specific: no current state, no future state, no pain points, no source systems, no marketing cards. The diagram is built from real objects via SHOW commands, not from the plan, so it cannot drift.
 
-Both are standalone HTML files (no external resources) with inline CSS and customer branding.
+## Layout
 
-## Template Reference
-
-Build from the layouts below. If the user has prior demo diagrams in their project folder, read them first to match the established visual style.
-
-## Design Structure
-
-### Current State Layout
 ```
-┌─────────────────────────────────────┐
-│  Header: Current State Architecture │
-│  Subtitle: <Customer Name>          │
-├─────────────────────────────────────┤
-│  Source Systems → Integration →     │
-│  Fragmented Data Platform →         │
-│  Consumption                        │
-├─────────────────────────────────────┤
-│  Pain Points (numbered list)        │
-├─────────────────────────────────────┤
-│  Stats Bar (key metrics)            │
-└─────────────────────────────────────┘
-```
-
-### Future State Layout
-```
-┌─────────────────────────────────────┐
-│  Header: Future State Architecture  │
-│  Subtitle: Powered by Snowflake     │
-├─────────────────────────────────────┤
-│  Source Systems (with "Stays" badges)│
-│  → Integration (Boomi stays +       │
-│    Snowflake connectors) →          │
-│  Snowflake Platform (unified) →     │
-│  Consumption                        │
-├─────────────────────────────────────┤
-│  "What Changes" summary             │
-├─────────────────────────────────────┤
-│  AI Use Cases (cards, all "Built")  │
-├─────────────────────────────────────┤
-│  Stats Bar                          │
-└─────────────────────────────────────┘
+┌──────────────────── Account-level objects ────────────────────┐
+│  Warehouse: <WH>                                              │
+│  Functional roles: ADMIN → ENGINEER → ANALYST → SYSADMIN      │
+│  (+ entitlement roles if Governance)                          │
+│  React App (App Runtime service, if built)                    │
+│                                                               │
+│  ┌──────────── DATABASE: <DB> ────────────────────────────┐   │
+│  │                                                        │   │
+│  │  ┌─── RAW ───┐  ┌─ SILVER ─┐  ┌──── GOLD ────┐       │   │
+│  │  │ tables    │─►│ DTs      │─►│ DTs / tables │       │   │
+│  │  │ db roles  │  │ db roles │  │ db roles     │       │   │
+│  │  └───────────┘  └──────────┘  └──────────────┘       │   │
+│  │                                                        │   │
+│  │  ┌ ANALYTICS ┐  ┌─ ML ─────┐  ┌ GOVERNANCE ──┐       │   │
+│  │  │ SV, agent │  │ models   │  │ tags, masks  │       │   │
+│  │  │ search svc│  │ procs    │  │ RAP, mapping │       │   │
+│  │  │ db roles  │  │ db roles │  │ db roles     │       │   │
+│  │  └───────────┘  └──────────┘  └──────────────┘       │   │
+│  │                                                        │   │
+│  │  ┌─ PUBLIC ──┐                                         │   │
+│  │  │ ARTIFACTS │                                         │   │
+│  │  └───────────┘                                         │   │
+│  └────────────────────────────────────────────────────────┘   │
+└───────────────────────────────────────────────────────────────┘
 ```
 
-Data layers inside the Snowflake Platform box must match what was built:
-- Default path: GOLD (+ ANALYTICS for the semantic view, search docs and agents). Do not draw RAW, SILVER or Dynamic Tables.
-- Full data pipeline ticked: RAW → SILVER → GOLD via Dynamic Tables, then ANALYTICS.
-- Add ML only if the ML pipeline was built.
+Only draw schemas and objects that exist. Omit any schema box that wasn't created.
 
-## Branding
+## Relationship lines
 
-Use customer's brand colors:
-```css
-:root {
-  --brand-primary: #<PRIMARY>;    /* e.g., brand red #C8102E */
-  --brand-dark: #<DARK>;          /* e.g., brand navy #1B365D */
-  --brand-accent: #<ACCENT>;      /* e.g., brand gold #B5985A */
-}
+Draw lines (CSS borders or SVG) for these connections:
+
+| From | To | Label / style |
+|---|---|---|
+| RAW tables | SILVER DTs | "DT flow" (only if pipeline) |
+| SILVER DTs | GOLD DTs | "DT flow" (only if pipeline) |
+| Semantic view | GOLD tables/DTs | "queries" |
+| Agent(s) | Semantic view | "cortex_analyst" |
+| Agent(s) | Search service | "cortex_search" (if search ON) |
+| React app | Agent(s) | "SSE /api/agent" |
+| Masking policies | Tagged schemas | "tag-based masking" (if governance) |
+| Row access policy | Tables with filter | "row filter" (if governance) |
+| Functional roles | Database roles | hierarchy arrows |
+
+## Introspection queries
+
+Run these SHOW commands to discover real objects (do not rely on the spec alone):
+
+```sql
+SHOW SCHEMAS IN DATABASE <DB>;
+SHOW TABLES IN SCHEMA <DB>.<SCHEMA>;           -- for each schema
+SHOW DYNAMIC TABLES IN SCHEMA <DB>.<SCHEMA>;   -- for each schema
+SHOW VIEWS IN SCHEMA <DB>.<SCHEMA>;            -- for each schema
+SHOW SEMANTIC VIEWS IN SCHEMA <DB>.<SCHEMA>;   -- ANALYTICS
+SHOW CORTEX SEARCH SERVICES IN SCHEMA <DB>.<SCHEMA>;  -- ANALYTICS
+SHOW AGENTS IN SCHEMA <DB>.<SCHEMA>;           -- ANALYTICS
+SHOW STAGES IN SCHEMA <DB>.PUBLIC;
+SHOW TAGS IN SCHEMA <DB>.GOVERNANCE;           -- if GOVERNANCE exists
+SHOW MASKING POLICIES IN SCHEMA <DB>.GOVERNANCE;
+SHOW ROW ACCESS POLICIES IN SCHEMA <DB>.GOVERNANCE;
+SHOW DATABASE ROLES IN DATABASE <DB>;
+SHOW ROLES LIKE '<DB>_%';                      -- functional + entitlement roles
+SHOW WAREHOUSES LIKE '<WH>';
 ```
 
-Font: Lato (import from Google Fonts is OK for local HTML files, or use system fonts).
+For long lists, group them: e.g. "GOLD: 12 tables (DIM_CUSTOMER, DIM_PRODUCT, …)" with names listed smaller.
 
-## Content Guidelines
+## HTML rules
 
-### Source Systems
-- List EVERY source system in the demo spec (`## Architecture`, or the Phase 1 research brief)
-- Use correct system names and descriptions
-- For EDI: Use document type codes (850, 855, 870, 876), NOT "EDI Partners"
-- Include logos/icons where possible
+- **Self-contained:** all CSS inline in a `<style>` block. No external stylesheets, no Google Fonts, no CDN links, no images, no JavaScript.
+- **System fonts:** `font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;`
+- **Layout:** CSS Grid or Flexbox. Readable at 1200px and up.
+- **Colors:** neutral palette (white, greys, Snowflake blue `#29B5E8` for the database border). Brand colors from the spec as accents only (schema headers, role badges).
+- **Schema boxes:** rounded-corner cards inside the database container. Each lists its object types with counts and names.
+- **Account-level objects:** positioned outside (above or around) the database box.
+- **Relationship lines:** use CSS borders, pseudo-elements, or inline SVG. Keep them readable — avoid a spaghetti of crossing lines.
+- **Header:** `<DB> Demo Architecture` with the generation date.
+- **Footer:** "Generated by demo-builder · {date}"
 
-### Pain Points (Current State)
-- 5-7 specific, quantifiable pain points
-- Reference actual customer challenges from discovery docs
-- Example: "4 fragmented data stores with no single source of truth"
-- Example: "Manual demand planning with spreadsheet-based overrides"
+## Object display
 
-### What Changes (Future State)
-- Clearly state what Snowflake replaces vs. what stays
-- Use "Stays" badges on source systems that don't change
-- Highlight what was actually built in the demo
+For each schema box, list objects grouped by type:
 
-### AI Use Cases (Future State)
-- 4-6 cards showing AI capabilities
-- Mark all as "Built" if they're in the demo
-- Examples: ML Demand Forecasting, NL Analytics, Governed Data Access, Market Intelligence Search
+| Object type | Display |
+|---|---|
+| Tables | count + names (small text) |
+| Dynamic Tables | count + names, with "DT" badge |
+| Views | count + names |
+| Semantic views | name |
+| Cortex Search services | name |
+| Cortex Agents | name(s) |
+| Stages | name (e.g. `ARTIFACTS`) |
+| Tags | names (PII_TYPE, SENSITIVITY, ROW_FILTER_KEY) |
+| Masking policies | names |
+| Row access policies | names |
+| Mapping tables | name (ROW_ACCESS_MAPPING) |
+| Database roles | `_R`, `_RW`, `_DDL` per schema |
 
-### Stats Bar
-Current state: Focus on fragmentation and manual processes
-Future state: Focus on unification and AI capabilities
+For account-level objects outside the DB box:
 
-## HTML Rules
-- Self-contained: All CSS inline, no external stylesheets (except Google Fonts)
-- No JavaScript required (pure CSS layout)
-- Use CSS Grid for the main layout
-- Responsive: Should look good at 1200px+ width
-- Pain point badges with hover tooltips
-- Node cards with icons, names, and detail text
-
-## Important: Only Include What You Know
-Do NOT fabricate internal data flows or processing steps you haven't confirmed from customer documents. If you only know the 4 source systems, show 4 source system boxes — don't invent a RAW→Processing→Analytics internal grid. Keep it honest. Simple and accurate beats detailed and wrong.
-
-## Product Naming
-- "Snowflake CoWork" (NOT "Snowflake Intelligence") for natural language analytics
-- "CoCo (Cortex Code)" for AI-powered development IDE — include in both AI/ML platform section and consumption layer
-- Cortex Agent, Cortex Search, Cortex Analyst — use full product names
+| Object type | Display |
+|---|---|
+| Warehouse | name + size |
+| Functional roles | hierarchy diagram: ADMIN → ENGINEER → ANALYST (→ SYSADMIN) |
+| Entitlement roles | PII_VIEWER, NON_PII_VIEWER, ALL_ROWS (if governance) |
+| React app | App Runtime service name + URL (if deployed) |

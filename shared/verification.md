@@ -6,7 +6,7 @@ Run after every phase completes. On failure, mark the phase `failed` in its `###
 
 ### 1. Expected files exist and are non-empty
 
-After any phase that produces files (research brief, test queries, architecture HTML, app source, SQL log, runbooks), verify each file:
+After any phase that produces files (research brief, test queries, architecture diagram HTML, app source, SQL log, runbooks), verify each file:
 - Exists at the expected path
 - Is not empty (file size > 0)
 - For `.sql` files: contains at least one SQL statement (not just comments)
@@ -26,6 +26,13 @@ After phases that create Snowflake objects, verify with SHOW or DESCRIBE:
 | 4 ML | ML schema objects |
 | 5 AI layer | Semantic view (DESCRIBE SEMANTIC VIEW), search service (SHOW CORTEX SEARCH SERVICES), agents (SHOW AGENTS); if Standard RBAC, `SHOW GRANTS TO ROLE <DB>_ANALYST` lists them |
 | 7 Demo app | Application service (after deploy) |
+
+### 2a. Architecture diagram content (if Architecture diagrams selected)
+
+After Phase 6, verify the architecture HTML reflects reality:
+- Every schema returned by `SHOW SCHEMAS IN DATABASE <DB>` (excluding INFORMATION_SCHEMA) appears as a labelled box in the HTML (grep for the schema name)
+- Every object type that has objects appears in its schema box: tables, Dynamic Tables, semantic views, agents, search services, tags, masking policies, stages, database roles
+- Account-level objects appear: warehouse name, functional role names (if RBAC ran), entitlement role names (if Governance ran), app service name (if Phase 7 ran)
 
 Use SHOW/DESCRIBE, not INFORMATION_SCHEMA — it's faster and works cross-schema.
 

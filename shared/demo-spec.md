@@ -59,10 +59,6 @@ Rules:
 - Template: build-demo-app/assets/app-template
 - Tabs: Chat, Dashboard[, ...]
 
-## Architecture
-- Current-state source systems: {list} | from research
-- Include future state: yes
-
 ## Personas & questions
 - Audience: {Analyst, Executive}
 - Role-scoped agent persona: {persona}
@@ -85,8 +81,8 @@ Rules:
 ### Phase 4: ML
 ### Phase 5a: Search docs
 ### Phase 5: AI layer
-### Phase 6: Architecture diagrams
 ### Phase 7: Demo app
+### Phase 6: Architecture diagram
 ```
 
 Each `### Phase N` subsection uses the same four lines: `Status`, `Objects` (fully qualified names), `Files` (paths), `Notes`.
