@@ -44,7 +44,18 @@ Skip anything already answered in the user's first message. If the user says "de
 
 **(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline, current-state source systems, include future state.
 
-Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary. This is the only stop before Phase 5; no later phase asks for anything intake could have collected.
+**Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, current/future architecture HTML, and the app source (zipped) plus the deployed app URL.
+
+Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime` and `Artifact stage`. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary. This is the only stop before Phase 5; no later phase asks for anything intake could have collected.
+
+**Environment setup** (immediately after intake, before background launches and Phase 2): if `Runtime: snowflake`, run:
+```sql
+CREATE STAGE IF NOT EXISTS <DB>.PUBLIC.ARTIFACTS
+  DIRECTORY = (ENABLE = TRUE)
+  ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE')
+  COMMENT = 'demo-builder artifacts';
+```
+Log it under `-- Phase 0: Environment setup` in the SQL log.
 
 BYO: run `shared/byo-introspection.md`, then go to Phase 5.
 
@@ -104,7 +115,28 @@ Everything else shows results inline and continues. Stop early only if a test fa
 
 ## Final Assembly and Review (STOP 3 of 3)
 
-Assemble `{customer}_demo_setup.sql` and `{customer}_demo_teardown.sql` from `{workdir}/{customer}_sql_log.sql` using `shared/sql-runbook.md`. On BYO the teardown never drops the user's databases. Then present, in one message: the app URL and chatbot check, the architecture HTML paths, the runbook paths, the spec path, and any failed or defaulted phases.
+Assemble `{customer}_demo_setup.sql` and `{customer}_demo_teardown.sql` from `{workdir}/{customer}_sql_log.sql` using `shared/sql-runbook.md`. On BYO the teardown never drops the user's databases. For scratch builds with `Runtime: snowflake`, add `DROP STAGE IF EXISTS <DB>.PUBLIC.ARTIFACTS;` to the teardown. For BYO, add it only if demo-builder created the stage (check the spec).
+
+**If `Runtime: snowflake`:** upload every artifact to the stage:
+```sql
+PUT file://{workdir}/{customer}_demo_spec.md @<DB>.PUBLIC.ARTIFACTS/spec/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+PUT file://{workdir}/{customer}_sql_log.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+PUT file://{workdir}/{customer}_demo_setup.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+PUT file://{workdir}/{customer}_demo_teardown.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+-- test queries if they exist:
+PUT file://{workdir}/{customer}_test_queries.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+-- research brief if produced:
+PUT file://{workdir}/research-{customer}.md @<DB>.PUBLIC.ARTIFACTS/research/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+-- architecture HTML if produced:
+PUT file://{workdir}/current-state-architecture.html @<DB>.PUBLIC.ARTIFACTS/architecture/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+PUT file://{workdir}/future-state-architecture.html @<DB>.PUBLIC.ARTIFACTS/architecture/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+-- app source (zip the app folder first):
+PUT file://{workdir}/app.zip @<DB>.PUBLIC.ARTIFACTS/app/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+```
+
+Then run `LIST @<DB>.PUBLIC.ARTIFACTS;` and include the stage paths in the final summary.
+
+Present in one message: the app URL and chatbot check, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases.
 
 ## Output
 

@@ -42,6 +42,8 @@ Rules:
 - Connection: {connection name}
 - Workdir: {path}
 - SQL log: {workdir}/{customer}_sql_log.sql
+- Runtime: local | snowflake
+- Artifact stage: @{CUSTOMER}_DEMO.PUBLIC.ARTIFACTS | n/a (local)
 
 ## Branding
 - Colors: {#hex, #hex} | pending-research

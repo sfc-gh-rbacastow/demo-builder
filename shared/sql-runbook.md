@@ -15,7 +15,12 @@ For the BYO path, the setup runbook contains only Phase 5+ objects, and the tear
 -- Generated: {date}
 -- Skill: demo-builder
 -- Path: {scratch | byo}
+-- Runtime: {local | snowflake}
 -- =============================================
+
+-- ── Phase 0: Environment setup ────────────────
+-- ── Artifact stage (snowflake runtime only)
+-- CREATE STAGE IF NOT EXISTS {db}.PUBLIC.ARTIFACTS ...
 
 -- ── Phase 2: Data Environment (scratch) ───────
 -- ── 2.1 Database & Schemas
@@ -56,6 +61,9 @@ DROP CORTEX SEARCH SERVICE IF EXISTS {db}.{schema}.{search_service};
 DROP SEMANTIC VIEW IF EXISTS {db}.{schema}.{semantic_view};
 
 -- Scratch path only below this line --------------
+-- Artifact stage (if Runtime: snowflake; BYO: only if demo-builder created it)
+DROP STAGE IF EXISTS {db}.PUBLIC.ARTIFACTS;
+
 -- Database (removes all schemas, tables, DTs, policies)
 DROP DATABASE IF EXISTS {db};
 
