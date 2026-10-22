@@ -35,9 +35,11 @@ If the platform is `linux` but the working directory is NOT under `/workspace` a
 
 Set `Runtime: local | snowflake` in `## Environment` of the demo spec.
 
-## Artifact stage (hosted runs only)
+## Artifact stage (all runtimes)
 
-When `Runtime: snowflake`, artifacts must be written to a Snowflake stage because there is no persistent local filesystem. At environment setup (Phase 0 or the start of Phase 2), create:
+The ARTIFACTS stage is created on **every runtime** because file-first execution (see `execution-rules.md`) uses it to run large SQL via `EXECUTE IMMEDIATE FROM`. On hosted runtimes it also provides persistent artifact storage.
+
+After the database exists (Phase 2.1 on scratch, or already present on BYO), create:
 
 ```sql
 CREATE STAGE IF NOT EXISTS <DB>.PUBLIC.ARTIFACTS
@@ -64,7 +66,7 @@ After uploading, run `LIST @<DB>.PUBLIC.ARTIFACTS;` and show the paths in the fi
 
 **Teardown:** for scratch builds, `DROP STAGE IF EXISTS <DB>.PUBLIC.ARTIFACTS;` goes in the teardown runbook. For BYO, the teardown drops the stage only if demo-builder created it (check the spec: if `Artifact stage` was written by intake, it was created by demo-builder).
 
-**Local runs:** artifacts stay in `{workdir}` as today. Optionally mention in the final summary that `PUT ... @<DB>.PUBLIC.ARTIFACTS/` is available if the user wants to persist them, but don't require it.
+**Local runs:** the stage is used for file-first SQL execution (large DDL) on all runtimes. On local runs, final artifacts also remain in `{workdir}`. On hosted runs, they are uploaded to the stage for persistence.
 
 ## Schemas
 

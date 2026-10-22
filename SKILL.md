@@ -36,9 +36,13 @@ Orchestration rule: before each phase, check that its `Requires:` line is satisf
 
 After every phase, run the verification gate (`shared/verification.md`). On failure: mark the phase failed in its `### Phase N` subsection, redo it once inline, re-verify; if it still fails, stop and tell the user exactly what failed and why.
 
+## Execution Rules
+
+All phases follow `shared/execution-rules.md`: file-first execution for large SQL (write → PUT → EXECUTE IMMEDIATE FROM), no heredocs, row-count assertions after every INSERT, real-clock timestamps, background execution for long commands, parenthesized mixed AND/OR. Read it before starting.
+
 ## Phase Timing
 
-Log a start and end ISO timestamp for every phase in the SQL log header (see `shared/sql-runbook.md` § Phase timing). This enables run-time comparison across demos.
+Log a start and end timestamp for every phase in the SQL log header. Timestamps must come from `SELECT CURRENT_TIMESTAMP()::VARCHAR` or the system `date` command — never written by hand (see `shared/execution-rules.md` § 4).
 
 ## Step 0: Intake (STOP 1 of 2)
 
@@ -62,14 +66,16 @@ If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note i
 
 Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime` and `Artifact stage`. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary.
 
-**Environment setup** (immediately after intake): if `Runtime: snowflake`, run:
+**Step 0.5: Preflight** (immediately after writing the spec): run `shared/templates/preflight.md`. Check snow CLI, role, node, browser, and web search. Record results in the spec. Report all gaps at once — do not stop on the first failure. If role is insufficient, stop. Other failures get fallbacks and continue.
+
+**Environment setup** (immediately after preflight): create the ARTIFACTS stage on **every runtime** (it is needed for file-first execution of large SQL, not just artifact persistence):
 ```sql
 CREATE STAGE IF NOT EXISTS <DB>.PUBLIC.ARTIFACTS
   DIRECTORY = (ENABLE = TRUE)
   ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE')
   COMMENT = 'demo-builder artifacts';
 ```
-Log it under `-- Phase 0: Environment setup` in the SQL log with start/end timestamps.
+The DB must exist first, so on scratch this runs after Phase 2.1 (CREATE DATABASE), not here. On BYO the DB already exists, so create the stage now. Log it under `-- Phase 0: Environment setup` in the SQL log with real timestamps (see `shared/execution-rules.md` § 4).
 
 BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then Phase 2c (if Governance), then Phase 5.
 
