@@ -1,6 +1,6 @@
 # Phase Verification Gates
 
-Run after every phase completes. On failure, mark the phase `failed` in the status tracker, redo it once inline (not as a background agent), and if the retry also fails, stop and tell the user exactly what failed and why.
+Run after every phase completes. On failure, mark the phase `failed` in its `### Phase N` subsection, redo it once inline (not as a background agent), and if the retry also fails, stop and tell the user exactly what failed and why.
 
 ## Checks
 
