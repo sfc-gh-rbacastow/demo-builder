@@ -21,13 +21,13 @@ Runs after all other phases (including Phase 7 app deploy, if selected) so every
 Run the SHOW commands from `references/architecture-html.md` § Introspection queries against the demo database. Collect:
 - Every schema that exists
 - Every object in each schema (tables, Dynamic Tables, views, semantic views, search services, agents, stages, tags, policies, database roles)
-- Account-level objects: warehouse, functional roles (`SHOW ROLES LIKE '<DB>_%'`), the app service (if Phase 7 ran)
+- Account-level objects: warehouse, functional roles (`SHOW ROLES LIKE '<DB>_%'`), the app service (`SHOW APPLICATION SERVICES`: name, compute_pool, url) if Phase 7 ran hosted
 
 ### Step 6.2: Generate the HTML
 
 Build a single self-contained `{workdir}/demo-architecture.html` following `references/architecture-html.md`:
 - Database as the centre box with schema cards inside
-- Account-level objects (warehouse, the two functional roles each granted to SYSADMIN, React app) outside the database box; the database role hierarchy (`_R → _RW → _DDL`) inside each schema
+- Account-level objects (warehouse, the two functional roles each granted to SYSADMIN, the app as "Snowflake App Runtime - Application Service (Snowpark Container Services)" with service name, compute pool, URL and query role `<DB>_ANALYST`, or "Local dev server (not deployed)" in local mode) outside the database box; the database role hierarchy (`_R → _RW → _DDL`) inside each schema
 - Relationship lines for DT flow, SV→GOLD, agent→SV, agent→search, app→agent, policies→schemas, role hierarchy
 - Only schemas and objects that actually exist appear
 - Group long lists (e.g. "GOLD: 12 tables" with names listed small)

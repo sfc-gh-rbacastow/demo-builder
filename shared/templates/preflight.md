@@ -25,6 +25,8 @@ When React app is ON:
    - pick (or create) a PAT or keypair connection and use that for the deploy.
 
    Do not start Phase 1 until the test passes on the chosen connection. Record the authenticator and result in the spec.
+
+   **Last resort, still within STOP 1:** if the user still can't get a working snow connection but wants the app, offer local mode (`build-demo-app/SKILL.md` § Local mode) instead of dropping the app. Set `## App` → `Mode: local mode`. Tell them plainly it is local only, not shareable, stops when the terminal closes, and is not hosted in Snowflake. Local mode needs Node 22+.
 4. Phase 7 re-tests the connection right before `snow app deploy` (see `build-demo-app/SKILL.md` Step 7.5).
 
 **Common failure:** `connections.toml has too wide permissions`. Fix: `chmod 0600 ~/.snowflake/connections.toml` (tell the user).

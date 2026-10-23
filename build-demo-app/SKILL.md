@@ -34,6 +34,12 @@ Deploy a branded React app to Snowflake App Runtime. Phase 6 (architecture diagr
 
 Start after Phase 5 is complete. The app is built and deployed; Phase 6 (architecture diagram) can run during the deploy wait.
 
+### Where the app runs
+
+By default the app is hosted in Snowflake on **Snowflake App Runtime**: an APPLICATION SERVICE (named by `app.yml` → `name`, e.g. `<CUSTOMER_UPPER>_APP`) running on Snowpark Container Services compute — a Snowflake-managed compute pool by default; the build itself runs as an SPCS job service. Do not add `compute_resource: SERVERLESS` to `app.yml` unless the user asks. Deploy plus warm-up takes about 5 minutes before the URL responds; say so whenever you report the URL. The intake echo also carries this warning: "Your mileage may vary on the app's appearance and usability. It depends on the quality and shape of the generated data."
+
+If the spec says `## App` → `Mode: local mode` (chosen at STOP 1 because the snow connection couldn't be fixed), do Steps 7.1-7.4, then follow § Local mode instead of Step 7.5's deploy.
+
 ### Step 7.1: Scaffold from template
 
 The app template is packed into one plain-text file, `<SKILL_DIR>/assets/app-template.md`, because the skill catalog allows at most 50 files per skill and no binary files. Unpack it into the working directory:
@@ -118,11 +124,31 @@ Re-test the connection immediately before `snow app deploy` (foreground, never b
 
 **Multi-agent support:** if both a general agent and role-scoped agent were created, the template's `lib/constants.ts` should define an `AGENTS` map with per-agent paths and suggested questions. The chat sidebar picks the active agent from a selector.
 
+### Local mode (last resort only)
+
+Use only when STOP 1 recorded `Mode: local mode`. The app runs on the user's machine with the Next.js dev server. It is **local only, not shareable, stops when the terminal closes, and not hosted in Snowflake.** Needs Node 22+ (`node --version`).
+
+`lib/snowflake.ts` already supports local dev: with no SPCS token it reads `~/.snowflake/connections.toml` (connection chosen by `SNOWFLAKE_CONNECTION_NAME`, else the file's default) and passes it to the Node SDK pool. Pin the port with `-p 3000`, because a `PORT` env var otherwise overrides it.
+
+```bash
+cd {workdir}/app && npm install --include=dev --no-audit --no-fund > /tmp/npm.log 2>&1; echo EXIT $? >> /tmp/npm.log
+cd {workdir}/app && SNOWFLAKE_CONNECTION_NAME=<conn> nohup npm run dev -- -p 3000 > /tmp/dev.log 2>&1 &
+```
+
+Poll `/tmp/dev.log` for `Ready in`, then open `http://localhost:3000`.
+
+**Authentication** (verified with snowflake-sdk 3.4.0, Next.js 16, Node 26 on macOS):
+- **PAT or keypair connection:** works unattended. Prefer it.
+- **Browser OAuth (`oauth_authorization_code` / `externalbrowser`):** the Node SDK runs the browser login on the first query, opening the user's default browser on the machine where the dev server runs, and caches the token in `~/Library/Caches/Snowflake/credential_cache_v1.json` (`client_store_temporary_credential = true`). Later queries and restarts reuse the cached token without a prompt until it expires. So: the dev server must run on the user's own desktop session, and the user completes the browser login once when the first page loads data. If a backgrounded start hangs on the first query, have the user run it themselves in the foreground: `! cd {workdir}/app && SNOWFLAKE_CONNECTION_NAME=<conn> npm run dev -- -p 3000`.
+- On the Snowflake runtime (no local desktop), local mode is not available.
+
+Record `App: local mode` (URL `http://localhost:3000`) in `### Phase 7` and in the final summary. Skip the App Runtime URL, `snow app deploy`, `snow app events`, and other deploy-only checks. The ladder starts at rung 2 (API SQL) and runs rungs 4-5 against `http://localhost:3000`.
+
 ### Step 7.6: Verification ladder
 
 After deploy, climb this ladder and report the highest rung reached in the Phase 7 outputs:
 
-1. **Events check:** `snow app events` shows `Ready` with no stack traces.
+1. **Events check:** `snow app events` shows `Ready` with no stack traces. (Hosted only; skipped in local mode.)
 2. **API SQL check:** each API route's SQL executes directly in Snowflake and returns the expected KPI values.
 3. **Agent smoke test:** each agent answers a sample question via `DATA_AGENT_RUN` (see `../build-ai-layer/references/ai-layer.md` § Agent Smoke Test).
 4. **Browser screenshot:** a browser snapshot shows tabs rendered and KPIs non-empty, with no console errors.
@@ -136,7 +162,7 @@ No separate stop here. The deployment result goes into the final review below.
 
 ### Final review
 
-Write `### Phase 7: Demo app` to the spec (Status, app URL, chatbot check result), then return to `demo-builder`. The orchestrator assembles the runbooks and presents the final review (STOP 3 of 3). When run standalone, present the URL and check result.
+Write `### Phase 7: Demo app` to the spec (Status, mode — hosted or `App: local mode` — service name, app URL with the ~5-minute warm-up note or `http://localhost:3000`, query role, chatbot check result), then return to `demo-builder`. The orchestrator assembles the runbooks and presents the final review (STOP 3 of 3). When run standalone, present the URL and check result.
 
 ## Troubleshooting
 
@@ -153,6 +179,6 @@ Write `### Phase 7: Demo app` to the spec (Status, app URL, chatbot check result
 
 ## Output
 
-- Branded React app deployed to App Runtime (URL)
+- Branded React app hosted on Snowflake App Runtime (APPLICATION SERVICE on SPCS; URL responds ~5 min after deploy), or `App: local mode` on `http://localhost:3000`
 
 Next: return to `demo-builder` for the runbook and final review.

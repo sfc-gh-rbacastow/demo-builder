@@ -64,7 +64,7 @@ If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note i
 
 **Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, architecture diagram HTML, and the app source (zipped) plus the deployed app URL.
 
-Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime` and `Artifact stage`. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary.
+Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime` and `Artifact stage`. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary. **If React app is ticked**, the echo must also state plainly that the app is hosted in Snowflake on **Snowflake App Runtime**: an APPLICATION SERVICE running on Snowpark Container Services compute (a Snowflake-managed compute pool by default; the build itself runs as an SPCS job service). Deploy plus warm-up takes **about 5 minutes** before the URL responds. and include this warning verbatim: "Your mileage may vary on the app's appearance and usability. It depends on the quality and shape of the generated data." Do not add `compute_resource: SERVERLESS` to `app.yml` unless the user asks for it.
 
 **Step 0.5: Preflight** (immediately after writing the spec): run `shared/templates/preflight.md`. Check role, node, browser, and web search; when React app is ON, also the snow CLI connection (check 1), resolved within STOP 1 if it fails. Record results in the spec. Report all gaps at once — do not stop on the first failure. If role is insufficient, stop. Other failures get fallbacks and continue.
 
@@ -134,7 +134,7 @@ PUT file://{workdir}/app.zip @<DB>.PUBLIC.ARTIFACTS/app/ AUTO_COMPRESS=FALSE OVE
 
 Then run `LIST @<DB>.PUBLIC.ARTIFACTS;` and include the stage paths in the final summary.
 
-Present in one message: the app URL and chatbot check, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases.
+Present in one message: the app URL with the warm-up note ("allow about 5 minutes after deploy for the URL to respond") and chatbot check, or `App: local mode` with `http://localhost:3000` and its limits (local only, not shareable, stops when the terminal closes, not hosted in Snowflake) if Phase 7 ran in local mode, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases.
 
 ## Output
 
@@ -148,7 +148,7 @@ Scratch produces every item selected at intake; BYO produces 5-12.
 7. Cortex Search service (if selected)
 8. General agent + role-scoped agent (if selected)
 9. Architecture diagram HTML showing all demo objects (if selected)
-10. Branded React app on App Runtime (if selected), built last
+10. Branded React app on Snowflake App Runtime, an APPLICATION SERVICE on Snowpark Container Services (if selected), built last; last-resort local mode (`npm run dev` on localhost) only when the snow connection can't be fixed
 11. `{customer}_demo_setup.sql`
 12. `{customer}_demo_teardown.sql`
 

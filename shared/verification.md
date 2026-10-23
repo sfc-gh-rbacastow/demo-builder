@@ -25,7 +25,7 @@ After phases that create Snowflake objects, verify with SHOW or DESCRIBE:
 | 3 Transform & govern | Dynamic Tables if pipeline ON (SHOW DYNAMIC TABLES in SILVER and GOLD); GOLD tests pass |
 | 4 ML | ML schema objects |
 | 5 AI layer | Semantic view (DESCRIBE SEMANTIC VIEW), search service (SHOW CORTEX SEARCH SERVICES), agents (SHOW AGENTS); if Standard RBAC, `SHOW GRANTS TO ROLE <DB>_ANALYST` and `<DB>_ENGINEER` list them |
-| 7 Demo app | Application service (after deploy) |
+| 7 Demo app | Hosted: `SHOW APPLICATION SERVICES` lists the service with a `url` (allow ~5 min warm-up). Local mode: `http://localhost:3000` returns 200; deploy checks skipped |
 
 ### 2a. Architecture diagram content (if Architecture diagrams selected)
 

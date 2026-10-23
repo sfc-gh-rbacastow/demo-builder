@@ -62,8 +62,12 @@ Rules:
 - Tone / tagline: {text} | none
 
 ## App
+- Mode: hosted (Snowflake App Runtime — APPLICATION SERVICE on SPCS managed compute pool) | local mode (Next.js dev server on http://localhost:3000; not deployed)
+- Service: {CUSTOMER}_APP (hosted) | n/a (local)
+- URL: {app URL, responds ~5 min after deploy} | http://localhost:3000 (local)
+- Query role: {DB}_ANALYST
 - Title: {Company} Demo
-- Template: build-demo-app/assets/app-template
+- Template: build-demo-app/assets/app-template.md (unpack with unpack_template.py)
 - Tabs: Chat, Dashboard[, ...]
 
 ## Personas & questions
