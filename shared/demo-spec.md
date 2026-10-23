@@ -62,8 +62,9 @@ Rules:
 - Tone / tagline: {text} | none
 
 ## App
-- Mode: hosted (Snowflake App Runtime — APPLICATION SERVICE on SPCS managed compute pool) | local mode (Next.js dev server on http://localhost:3000; not deployed)
+- Mode: hosted (Snowflake App Runtime — APPLICATION SERVICE on SPCS) | local mode (Next.js dev server on http://localhost:3000; not deployed)
 - Service: {CUSTOMER}_APP (hosted) | n/a (local)
+- Compute: serverless (default) | managed compute pool (fallback: {reason}) | n/a (local). Write-once: changing it means drop and recreate the service.
 - URL: {app URL, responds ~5 min after deploy} | http://localhost:3000 (local)
 - Query role: {DB}_ANALYST
 - Title: {Company} Demo

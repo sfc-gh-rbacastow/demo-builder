@@ -396,6 +396,10 @@ name: <CUSTOMER_UPPER>_APP
 database: USER$<USERNAME>
 schema: PUBLIC
 query_warehouse: <WAREHOUSE>
+# Serverless by default so a forgotten demo deploy stays cheap. Write-once on first deploy:
+# build-demo-app Step 7.5 switches this to MANAGED_COMPUTE_POOL before the first deploy if the
+# CLI or account can't do serverless. Changing it later means drop and recreate the service.
+compute_resource: SERVERLESS
 
 label: "<APP_TITLE>"
 description: "<APP_DESCRIPTION>"

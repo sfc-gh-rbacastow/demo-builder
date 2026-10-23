@@ -36,7 +36,7 @@ Start after Phase 5 is complete. The app is built and deployed; Phase 6 (archite
 
 ### Where the app runs
 
-By default the app is hosted in Snowflake on **Snowflake App Runtime**: an APPLICATION SERVICE (named by `app.yml` → `name`, e.g. `<CUSTOMER_UPPER>_APP`) running on Snowpark Container Services compute — a Snowflake-managed compute pool by default; the build itself runs as an SPCS job service. Do not add `compute_resource: SERVERLESS` to `app.yml` unless the user asks. Deploy plus warm-up takes about 5 minutes before the URL responds; say so whenever you report the URL. The intake echo also carries this warning: "Your mileage may vary on the app's appearance and usability. It depends on the quality and shape of the generated data."
+By default the app is hosted in Snowflake on **Snowflake App Runtime**: an APPLICATION SERVICE (named by `app.yml` → `name`, e.g. `<CUSTOMER_UPPER>_APP`) running on Snowpark Container Services, **serverless by default**: the template's `app.yml` (v2) sets `compute_resource: SERVERLESS` so a forgotten demo deploy stays cheap. The build itself runs as an SPCS job service. If the serverless pre-checks in Step 7.5 fail, it falls back to the managed compute pool. Deploy plus warm-up takes about 5 minutes before the URL responds; say so whenever you report the URL. The intake echo also carries this warning: "Your mileage may vary on the app's appearance and usability. It depends on the quality and shape of the generated data."
 
 If the spec says `## App` → `Mode: local mode` (chosen at STOP 1 because the snow connection couldn't be fixed), do Steps 7.1-7.4, then follow § Local mode instead of Step 7.5's deploy.
 
@@ -116,8 +116,18 @@ Type errors must be zero. Then build and deploy:
 ```bash
 cd {workdir}/app && npm run build > /tmp/build.log 2>&1; echo EXIT $? >> /tmp/build.log
 snow connection test --connection <conn>   # re-test right before deploy, in the foreground
+snow app deploy --help | grep -q -- --skip-certs-check && echo SERVERLESS_CLI_OK   # serverless pre-check
 snow app deploy --connection <conn> > /tmp/deploy.log 2>&1; echo EXIT $? >> /tmp/deploy.log
 ```
+**Serverless pre-checks (before the first deploy).** `compute_resource` is **write-once**: it is fixed when the service is first created, and changing it later means dropping and recreating the service. So settle it before the first `snow app deploy`:
+
+1. **CLI:** `snow app deploy --help` must list `--skip-certs-check`. If it doesn't, the CLI predates serverless support (e.g. 3.28.0 lacks it): tell the user to upgrade the Snowflake CLI, or fall back.
+2. **Account parameters:** the CLI checks `ENABLE_EAA_FOR_CNG_INGRESS`, `ENABLE_OAUTH_DELEGATED_PROXY_FLOW` and `FEATURE_APPLICATION_SERVICE_COMPUTE_RESOURCE_SERVERLESS` at deploy time, before the service is created. These are usually not visible to `SHOW PARAMETERS`, so the CLI's prerequisite error is the check. If it reports a disabled parameter, tell the user verbatim, then fall back.
+3. **Fallback (tell the user, never silently):** say "Serverless isn't available here (<reason>); deploying on the default managed compute pool instead." Then set `compute_resource: MANAGED_COMPUTE_POOL` in `app.yml` (or delete the line if the CLI is too old to read it) and re-run the deploy. Record `Compute: managed compute pool (serverless unavailable: <reason>)` in `### Phase 7`.
+4. **First serverless deploy in an account:** if the CLI says certificate provisioning started, the deploy stops by design; issuance can take up to three hours. Tell the user and re-run the same deploy later, or fall back as in 3 if the demo can't wait. Never add `--skip-certs-check` unless the user asks.
+
+Serverless apps have **no event table**: logs come from `snow app events` with no time window, or `SYSTEM$GET_APPLICATION_SERVICE_LOGS`, plus `DESCRIBE APPLICATION SERVICE` for status. CPU, memory and restart history aren't available.
+
 Re-test the connection immediately before `snow app deploy` (foreground, never backgrounded): a cached browser token may have expired since preflight. If it fails or opens a browser login, stop and ask the user to run `! snow connection test --connection <conn>` or switch to a PAT/keypair connection, then re-test. Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it runs:** build the Phase 6 architecture diagram and assemble runbooks. Poll deploy status with `tail -3 /tmp/deploy.log`.
 
 **Route file rule:** Next.js route files (`app/api/*/route.ts`) may only export HTTP handlers (`GET`, `POST`, etc.) and `config`. Never export helper functions or constants from route files — put them in `lib/`.
@@ -148,7 +158,7 @@ Record `App: local mode` (URL `http://localhost:3000`) in `### Phase 7` and in t
 
 After deploy, climb this ladder and report the highest rung reached in the Phase 7 outputs:
 
-1. **Events check:** `snow app events` shows `Ready` with no stack traces. (Hosted only; skipped in local mode.)
+1. **Events check:** `snow app events` (no time window) shows `Ready` with no stack traces, and `DESCRIBE APPLICATION SERVICE` shows it running. Serverless has no event table, so use live logs only. (Hosted only; skipped in local mode.)
 2. **API SQL check:** each API route's SQL executes directly in Snowflake and returns the expected KPI values.
 3. **Agent smoke test:** each agent answers a sample question via `DATA_AGENT_RUN` (see `../build-ai-layer/references/ai-layer.md` § Agent Smoke Test).
 4. **Browser screenshot:** a browser snapshot shows tabs rendered and KPIs non-empty, with no console errors.
@@ -162,7 +172,7 @@ No separate stop here. The deployment result goes into the final review below.
 
 ### Final review
 
-Write `### Phase 7: Demo app` to the spec (Status, mode — hosted or `App: local mode` — service name, app URL with the ~5-minute warm-up note or `http://localhost:3000`, query role, chatbot check result), then return to `demo-builder`. The orchestrator assembles the runbooks and presents the final review (STOP 3 of 3). When run standalone, present the URL and check result.
+Write `### Phase 7: Demo app` to the spec (Status, mode — hosted or `App: local mode` — compute (`serverless` or `managed compute pool` with the fallback reason), service name, app URL with the ~5-minute warm-up note or `http://localhost:3000`, query role, chatbot check result), then return to `demo-builder`. The orchestrator assembles the runbooks and presents the final review (STOP 3 of 3). When run standalone, present the URL and check result.
 
 ## Troubleshooting
 
@@ -179,6 +189,6 @@ Write `### Phase 7: Demo app` to the spec (Status, mode — hosted or `App: loca
 
 ## Output
 
-- Branded React app hosted on Snowflake App Runtime (APPLICATION SERVICE on SPCS; URL responds ~5 min after deploy), or `App: local mode` on `http://localhost:3000`
+- Branded React app hosted on Snowflake App Runtime, serverless by default (APPLICATION SERVICE on SPCS; URL responds ~5 min after deploy), or `App: local mode` on `http://localhost:3000`
 
 Next: return to `demo-builder` for the runbook and final review.

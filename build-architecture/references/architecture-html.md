@@ -12,8 +12,8 @@ Produce a single self-contained HTML file (`demo-architecture.html`) that shows 
 │  SYSADMIN ─┬─ <DB>_ANALYST   (gets <S>_R)                     │
 │            ├─ <DB>_ENGINEER  (gets <S>_RW)                    │
 │            └─ owner role     (gets <S>_DDL, owns objects)     │
-│  Snowflake App Runtime - Application Service                  │
-│    (Snowpark Container Services): <SERVICE>, pool, URL,       │
+│  Snowflake App Runtime - Application Service, serverless      │
+│    (Snowpark Container Services): <SERVICE>, URL,             │
 │    queries as <DB>_ANALYST                                    │
 │    (local mode: "Local dev server (not deployed)")            │
 │                                                               │
@@ -157,5 +157,5 @@ For account-level objects outside the DB box:
 |---|---|
 | Warehouse | name + size |
 | Functional roles | two side-by-side roles, each with its own arrow to SYSADMIN (no arrow between them): `<DB>_ANALYST` → `_R` roles, `<DB>_ENGINEER` → `_RW` roles; owner role → `_DDL` roles |
-| React app (hosted) | box labelled **Snowflake App Runtime - Application Service (Snowpark Container Services)** in the account-level area, outside the database layer, with the service name (e.g. `<CUSTOMER_UPPER>_APP`), the compute pool from `SHOW APPLICATION SERVICES` (`compute_pool`; if not shown, "Snowflake-managed compute pool"), the `url`, and "queries as `<DB>_ANALYST`" |
+| React app (hosted) | box in the account-level area, outside the database layer. Serverless (default): labelled **Snowflake App Runtime - Application Service, serverless (Snowpark Container Services)**. Fallback: labelled **Snowflake App Runtime - Application Service (Snowpark Container Services)** plus the compute pool from `SHOW APPLICATION SERVICES` (`compute_pool`; if empty, "Snowflake-managed compute pool"). Both show the service name (e.g. `<CUSTOMER_UPPER>_APP`), the `url`, and "queries as `<DB>_ANALYST`" |
 | React app (local mode) | box labelled **Local dev server (not deployed)** with `http://localhost:3000`, outside the Snowflake account area |
