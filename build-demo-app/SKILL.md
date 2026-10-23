@@ -137,8 +137,8 @@ cd {workdir}/app && SNOWFLAKE_CONNECTION_NAME=<conn> nohup npm run dev -- -p 300
 
 Poll `/tmp/dev.log` for `Ready in`, then open `http://localhost:3000`.
 
-**Authentication** (verified with snowflake-sdk 3.4.0, Next.js 16, Node 26 on macOS):
-- **PAT or keypair connection:** works unattended. Prefer it.
+**Authentication** (browser OAuth path verified with snowflake-sdk 3.4.0, Next.js 16, Node 26 on macOS; PAT/keypair not exercised in that test):
+- **PAT or keypair connection:** standard non-interactive SDK auth, so it should run unattended. Prefer it, and confirm with the first page load.
 - **Browser OAuth (`oauth_authorization_code` / `externalbrowser`):** the Node SDK runs the browser login on the first query, opening the user's default browser on the machine where the dev server runs, and caches the token in `~/Library/Caches/Snowflake/credential_cache_v1.json` (`client_store_temporary_credential = true`). Later queries and restarts reuse the cached token without a prompt until it expires. So: the dev server must run on the user's own desktop session, and the user completes the browser login once when the first page loads data. If a backgrounded start hangs on the first query, have the user run it themselves in the foreground: `! cd {workdir}/app && SNOWFLAKE_CONNECTION_NAME=<conn> npm run dev -- -p 3000`.
 - On the Snowflake runtime (no local desktop), local mode is not available.
 
