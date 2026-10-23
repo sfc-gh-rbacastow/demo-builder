@@ -1,16 +1,16 @@
 ---
 name: build-rbac
-description: "Child of demo-builder (Phase 2b, optional). Build standard Snowflake RBAC for a demo database: database roles as access roles per schema (<SCHEMA>_R, _RW, _DDL) and account functional roles {DB}_ANALYST, {DB}_ENGINEER, {DB}_ADMIN built from them, rolled up to SYSADMIN. Works on scratch and BYO, with or without governance. Runs standalone given a demo spec .md path. Triggers: demo RBAC, demo roles, access roles, functional roles, database roles for demo, role hierarchy demo."
+description: "Child of demo-builder (Phase 2b, optional). Build standard Snowflake RBAC for a demo database: database roles as access roles per schema (<SCHEMA>_R, _RW, _DDL) in an R→RW→DDL hierarchy, two account functional roles {DB}_ANALYST (_R) and {DB}_ENGINEER (_RW) granted only to SYSADMIN, and _DDL to the owner role. Works on scratch and BYO, with or without governance. Runs standalone given a demo spec .md path. Triggers: demo RBAC, demo roles, access roles, functional roles, database roles for demo, role hierarchy demo."
 parent_skill: demo-builder
 ---
 
 Requires: spec `## Intake` (Standard RBAC ticked, Path, ML/transforms/SILVER flags), `## Environment` (Database, Schemas, Warehouse). Scratch: the data schemas exist (`### Phase 2: Data generation` done). BYO: `### Phase 0: BYO introspection` done.
-Produces: access database roles per data schema, functional roles `{DB}_ANALYST`, `{DB}_ENGINEER`, `{DB}_ADMIN`, warehouse grants, role hierarchy to SYSADMIN, grants to the current user. Writes `### Phase 2b: Standard RBAC` and appends `-- Phase 2b` SQL to the log.
+Produces: access database roles per data schema (`_R` → `_RW` → `_DDL`), functional roles `{DB}_ANALYST` and `{DB}_ENGINEER` (each granted only to SYSADMIN and the current user), `_DDL` granted to the owner role, warehouse grants. Writes `### Phase 2b: Standard RBAC` and appends `-- Phase 2b` SQL to the log.
 Standalone: point me at a demo spec .md. Re-running is safe (every statement is `IF NOT EXISTS` or an idempotent GRANT).
 
 # Build RBAC (demo-builder Phase 2b)
 
-**Runs if "Standard RBAC" is ticked at intake** (default ON). It does not depend on governance; the functional roles are built so governance (Phase 2c) can layer on later: ADMIN gets full rights, ANALYST and ENGINEER are read-oriented on curated data and never see RAW/SILVER directly. When Phase 2c adds tag-based masking, ANALYST sees masked values with no role changes needed.
+**Runs if "Standard RBAC" is ticked at intake** (default ON). It does not depend on governance; Phase 2c policies check these same roles directly (owner role unmasked/all rows, ANALYST masked/all rows, ENGINEER masked/filtered rows), so no extra roles are needed.
 
 **When:** scratch, right after Phase 2 (schemas exist, before Phase 3 builds Dynamic Tables). BYO, right after Phase 0. Future grants mean objects created by later phases (Dynamic Tables, ML tables, semantic views, search services, agents) are covered without re-running this phase.
 
@@ -36,26 +36,26 @@ For each schema `<S>` create, in the demo database:
 
 Roles nest: `_R` → `_RW` → `_DDL`.
 
-### Step 2b.3: Functional roles (account roles)
+### Step 2b.3: Functional roles (account roles) and owner
 
-`{DB}` is the spec's Database (e.g. `ACME_DEMO` → `ACME_DEMO_ANALYST`). On BYO with several databases, use the first database for the role names and grant access roles from every database.
+`{DB}` is the spec's Database (e.g. `ACME_DEMO` → `ACME_DEMO_ANALYST`). On BYO with several databases, use the first database for the role names and grant access roles from every database. `<OWNER_ROLE>` is the role running the build (`SELECT CURRENT_ROLE()`; normally SYSADMIN or ACCOUNTADMIN); it owns every object. Record it in `## Environment` → `Owner role`.
 
-| Functional role | Access roles | Warehouse |
+| Role | Access roles | Warehouse |
 |---|---|---|
 | `{DB}_ANALYST` | `GOLD_R`, `ANALYTICS_R`, `ML_R` (if ML). Never RAW or SILVER. BYO: `_R` on every source schema | USAGE |
-| `{DB}_ENGINEER` | inherits `{DB}_ANALYST`; `RAW_DDL`, `SILVER_DDL`, `GOLD_DDL`, `ML_DDL` (whichever exist). BYO: `_RW` on source schemas | USAGE |
-| `{DB}_ADMIN` | inherits `{DB}_ENGINEER`; `ANALYTICS_DDL` and `_DDL` on every schema | USAGE, OPERATE |
+| `{DB}_ENGINEER` | `_RW` on every schema that exists (RAW, SILVER, GOLD, ML, ANALYTICS). BYO: `_RW` on source schemas | USAGE |
+| `<OWNER_ROLE>` | `_DDL` on every schema (BYO: only the AI-object schema) | (already has it) |
 
-Hierarchy: `{DB}_ANALYST` → `{DB}_ENGINEER` → `{DB}_ADMIN` → `SYSADMIN`. Grant all three functional roles to the current user (`SELECT CURRENT_USER()`).
+Only two functional roles. **Never grant one functional role to the other.** Grant each to `SYSADMIN` and to the current user (`SELECT CURRENT_USER()`), nothing else. If `<OWNER_ROLE>` is a custom role, make sure it rolls up to SYSADMIN.
 
 ### Step 2b.4: Verify
 
-Run the RBAC checks in `../shared/verification.md` (roles exist, access matrix). Test each role in its own statement batch with `USE SECONDARY ROLES NONE`; otherwise the user's secondary roles (often ACCOUNTADMIN) make every test pass. Run the tests one at a time, never as parallel tool calls: they share one session and a parallel `USE ROLE` changes the role under the other call. End with `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;`.
+Run the RBAC checks in `../shared/verification.md` (roles exist, access matrix). Test each role in its own statement batch with `USE SECONDARY ROLES NONE`; otherwise the user's secondary roles (often ACCOUNTADMIN) make every test pass. Run the tests one at a time, never as parallel tool calls: they share one session and a parallel `USE ROLE` changes the role under the other call. End with `USE ROLE <OWNER_ROLE>; USE SECONDARY ROLES ALL;`.
 
 ## Outputs (write to `### Phase 2b: Standard RBAC`)
 
 - Status: done / failed / skipped
-- Objects: the database roles (FQNs) and the three functional roles
+- Objects: the database roles (FQNs), the two functional roles, and the owner role
 - Notes: schemas covered, access-matrix result (pass/fail per role and schema), anything defaulted
 
 ## Troubleshooting

@@ -44,10 +44,10 @@ For the BYO path, the setup runbook contains only Phase 5+ objects, and the tear
 
 -- ── Phase 2b: Standard RBAC (if ticked; BYO runs it after Phase 0)
 -- ── 2b.2 Access database roles per schema (<S>_R, <S>_RW, <S>_DDL) + future grants
--- ── 2b.3 Functional roles (<DB>_ANALYST/_ENGINEER/_ADMIN), warehouse, SYSADMIN, current user
+-- ── 2b.3 Functional roles <DB>_ANALYST (_R) and <DB>_ENGINEER (_RW) → SYSADMIN + current user; _DDL → owner role; warehouse
 
 -- ── Phase 2c: Governance (if ticked; requires RBAC)
--- ── 2c.1 GOVERNANCE schema, tags, masking policies, row access policy, mapping table, entitlement roles
+-- ── 2c.1 GOVERNANCE schema, tags, masking policies, row access policy, mapping table (no roles created)
 -- ── 2c.2 Tag PII and sensitive columns (auto-applies masking)
 -- ── 2c.3 Tag filter columns, populate mapping table, attach row access policy
 
@@ -60,7 +60,7 @@ For the BYO path, the setup runbook contains only Phase 5+ objects, and the tear
 -- ── 5.1 Semantic View
 -- ── 5.2 Search Service
 -- ── 5.3 Agents
--- ── 5.4 AI object grants to <DB>_ANALYST (if Standard RBAC)
+-- ── 5.4 AI object grants to <DB>_ANALYST and <DB>_ENGINEER (if Standard RBAC)
 ```
 
 Include every executed statement verbatim, with comments noting what each block does.
@@ -86,11 +86,9 @@ DROP SEMANTIC VIEW IF EXISTS {db}.{schema}.{semantic_view};
 
 -- Standard RBAC (if Phase 2b ran) — both paths, before any DROP DATABASE.
 -- 1. Revoke functional roles from users
-REVOKE ROLE {db}_ADMIN    FROM USER {current_user};
 REVOKE ROLE {db}_ENGINEER FROM USER {current_user};
 REVOKE ROLE {db}_ANALYST  FROM USER {current_user};
--- 2. Drop functional roles (top of hierarchy down)
-DROP ROLE IF EXISTS {db}_ADMIN;
+-- 2. Drop the two functional roles (independent; any order)
 DROP ROLE IF EXISTS {db}_ENGINEER;
 DROP ROLE IF EXISTS {db}_ANALYST;
 -- 3. Drop database roles per schema (ANALYTICS, ML, GOLD, SILVER, RAW),
@@ -125,18 +123,11 @@ DROP TAG IF EXISTS {db}.GOVERNANCE.ROW_FILTER_KEY;
 DROP TABLE IF EXISTS {db}.GOVERNANCE.ROW_ACCESS_MAPPING;
 -- 5. Drop GOVERNANCE schema
 DROP SCHEMA IF EXISTS {db}.GOVERNANCE;
--- 6. Revoke APPLY privileges
-REVOKE APPLY TAG ON ACCOUNT FROM ROLE {db}_ADMIN;
-REVOKE APPLY MASKING POLICY ON ACCOUNT FROM ROLE {db}_ADMIN;
-REVOKE APPLY ROW ACCESS POLICY ON ACCOUNT FROM ROLE {db}_ADMIN;
--- 7. Revoke entitlement roles from users
-REVOKE ROLE {db}_PII_VIEWER     FROM USER {current_user};
-REVOKE ROLE {db}_NON_PII_VIEWER FROM USER {current_user};
-REVOKE ROLE {db}_ALL_ROWS       FROM USER {current_user};
--- 8. Drop entitlement roles
-DROP ROLE IF EXISTS {db}_ALL_ROWS;
-DROP ROLE IF EXISTS {db}_NON_PII_VIEWER;
-DROP ROLE IF EXISTS {db}_PII_VIEWER;
+-- 6. Only if APPLY was granted to a non-ACCOUNTADMIN owner role in Phase 2c:
+REVOKE APPLY TAG ON ACCOUNT FROM ROLE {owner_role};
+REVOKE APPLY MASKING POLICY ON ACCOUNT FROM ROLE {owner_role};
+REVOKE APPLY ROW ACCESS POLICY ON ACCOUNT FROM ROLE {owner_role};
+-- Governance creates no roles; nothing else to revoke or drop here.
 
 -- Scratch path only below this line --------------
 -- Artifact stage (if Runtime: snowflake; BYO: only if demo-builder created it)

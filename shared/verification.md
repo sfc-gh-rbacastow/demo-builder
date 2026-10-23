@@ -20,11 +20,11 @@ After phases that create Snowflake objects, verify with SHOW or DESCRIBE:
 | Phase | Objects to verify |
 |---|---|
 | 2 Data generation | Database, schemas, all tables (SHOW TABLES IN SCHEMA) — count matches expected |
-| 2b Standard RBAC | `SHOW DATABASE ROLES IN DATABASE <DB>` has `_R/_RW/_DDL` for every data schema; `SHOW ROLES LIKE '<DB>_%'` has ANALYST, ENGINEER, ADMIN; `SHOW GRANTS OF ROLE <DB>_ADMIN` includes SYSADMIN; access matrix (§ 4) passes |
-| 2c Governance | Tags exist (SHOW TAGS IN SCHEMA <DB>.GOVERNANCE); masking policies exist (SHOW MASKING POLICIES IN SCHEMA <DB>.GOVERNANCE); row access policy exists; entitlement roles exist (SHOW ROLES LIKE '<DB>_%VIEWER' / '<DB>_ALL_ROWS'); governance access matrix (§ 6) passes |
+| 2b Standard RBAC | `SHOW DATABASE ROLES IN DATABASE <DB>` has `_R/_RW/_DDL` for every data schema; `SHOW ROLES LIKE '<DB>_%'` has exactly ANALYST and ENGINEER; `SHOW GRANTS OF ROLE` on each lists only SYSADMIN and users (never the other functional role); `SHOW GRANTS TO ROLE <OWNER_ROLE>` includes every `_DDL`; access matrix (§ 4) passes |
+| 2c Governance | Tags exist (SHOW TAGS IN SCHEMA <DB>.GOVERNANCE); masking policies exist (SHOW MASKING POLICIES IN SCHEMA <DB>.GOVERNANCE); row access policy exists; no roles beyond ANALYST and ENGINEER (`SHOW ROLES LIKE '<DB>_%'`); governance access matrix (§ 6) passes |
 | 3 Transform & govern | Dynamic Tables if pipeline ON (SHOW DYNAMIC TABLES in SILVER and GOLD); GOLD tests pass |
 | 4 ML | ML schema objects |
-| 5 AI layer | Semantic view (DESCRIBE SEMANTIC VIEW), search service (SHOW CORTEX SEARCH SERVICES), agents (SHOW AGENTS); if Standard RBAC, `SHOW GRANTS TO ROLE <DB>_ANALYST` lists them |
+| 5 AI layer | Semantic view (DESCRIBE SEMANTIC VIEW), search service (SHOW CORTEX SEARCH SERVICES), agents (SHOW AGENTS); if Standard RBAC, `SHOW GRANTS TO ROLE <DB>_ANALYST` and `<DB>_ENGINEER` list them |
 | 7 Demo app | Application service (after deploy) |
 
 ### 2a. Architecture diagram content (if Architecture diagrams selected)
@@ -32,7 +32,7 @@ After phases that create Snowflake objects, verify with SHOW or DESCRIBE:
 After Phase 6, verify the architecture HTML reflects reality:
 - Every schema returned by `SHOW SCHEMAS IN DATABASE <DB>` (excluding INFORMATION_SCHEMA) appears as a labelled box in the HTML (grep for the schema name)
 - Every object type that has objects appears in its schema box: tables, Dynamic Tables, semantic views, agents, search services, tags, masking policies, stages, database roles
-- Account-level objects appear: warehouse name, functional role names (if RBAC ran), entitlement role names (if Governance ran), app service name (if Phase 7 ran)
+- Account-level objects appear: warehouse name, the two functional role names granted to SYSADMIN (if RBAC ran), the database role hierarchy inside the database, app service name (if Phase 7 ran)
 - **Color palette check:** extract all hex colors from the HTML and verify only the allowed Snowflake Corporate 2024 palette is used:
 ```bash
 grep -oiE '#[0-9a-f]{3,8}' {workdir}/demo-architecture.html | tr '[:lower:]' '[:upper:]' | sort -u
@@ -56,10 +56,10 @@ After Phase 2b, test each functional role against each schema, one check per bat
 | Role | RAW | SILVER | GOLD | ML | ANALYTICS |
 |---|---|---|---|---|---|
 | `<DB>_ANALYST` | denied | denied | read, DML denied | read | read |
-| `<DB>_ENGINEER` | read + create | read + create | read + create | read + create | read, CREATE denied |
-| `<DB>_ADMIN` | create | create | create | create | create |
+| `<DB>_ENGINEER` | read/write, CREATE denied | read/write, CREATE denied | read/write, CREATE denied | read/write, CREATE denied | read/write, CREATE denied |
+| `<OWNER_ROLE>` | create | create | create | create | create |
 
-Skip columns for schemas that don't exist. BYO: ANALYST reads, ENGINEER writes, and ADMIN creates in each source schema. Every cell must match; a role that can read something it should not is a failure. Restore `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;` afterwards.
+Skip columns for schemas that don't exist. BYO: ANALYST reads and ENGINEER writes in each source schema; the owner role creates only in the AI-object schema. Every cell must match; a role that can read something it should not is a failure. Restore `USE ROLE <OWNER_ROLE>; USE SECONDARY ROLES ALL;` afterwards.
 
 **Pipeline path deferral:** on the pipeline path, GOLD is empty until Phase 3.2, so the ANALYST-GOLD cells of the matrix can't pass in Phase 2b. Defer those cells to the Phase 3.3 verification.
 
@@ -68,15 +68,15 @@ Skip columns for schemas that don't exist. BYO: ANALYST reads, ENGINEER writes, 
 After final assembly produces the teardown SQL, verify it lists every role the setup SQL creates:
 1. Extract all `CREATE ROLE` and `CREATE DATABASE ROLE` names from `{customer}_demo_setup.sql`.
 2. Extract all `DROP ROLE` and `DROP DATABASE ROLE` names from `{customer}_demo_teardown.sql`, plus all `REVOKE ROLE ... FROM USER` names.
-3. Every role in the setup must appear in both a REVOKE and a DROP in the teardown. Any missing role is a failure — add it before finishing. This includes entitlement roles (`{DB}_PII_VIEWER`, `{DB}_NON_PII_VIEWER`, `{DB}_ALL_ROWS`) when Governance ran.
+3. Every role in the setup must appear in both a REVOKE and a DROP in the teardown. Any missing role is a failure — add it before finishing. The expected set is exactly `{DB}_ANALYST`, `{DB}_ENGINEER` and the per-schema database roles; any other `CREATE ROLE` in the setup (e.g. a leftover `{DB}_ADMIN` or entitlement role) is a failure too.
 
-On BYO, the teardown must drop only roles demo-builder created (the three functional roles, the per-schema access database roles, and the entitlement roles when Governance ran). It must NOT drop any pre-existing roles from the user's databases.
+On BYO, the teardown must drop only roles demo-builder created (the two functional roles and the per-schema access database roles). It must NOT drop any pre-existing roles from the user's databases.
 
 ### 6. Governance access matrix (if Governance)
 
 After Phase 2c, test each functional role for both row access and masking. Run sequentially, one batch per role, each starting `USE ROLE <role>; USE SECONDARY ROLES NONE; USE WAREHOUSE <WH>;`. Queries are in `build-governance/references/governance-patterns.md` § "Access-matrix test".
 
-| Check | ADMIN | ANALYST | ENGINEER |
+| Check | OWNER | ANALYST | ENGINEER |
 |---|---|---|---|
 | Row count (all regions vs. subset) | all regions | all regions | 2-3 regions only |
 | PII column (real value vs. masked) | real value | `***MASKED***` | `***MASKED***` |
@@ -86,7 +86,7 @@ Every cell must match. Additionally verify:
 - Tags are applied: `SELECT * FROM TABLE(INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('<DB>.GOVERNANCE.PII_TYPE', 'TAG'))` returns expected columns.
 - Row access policy is attached: `SELECT * FROM TABLE(INFORMATION_SCHEMA.POLICY_REFERENCES(POLICY_NAME => '<DB>.GOVERNANCE.ROW_FILTER'))` returns expected tables.
 
-Restore `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;` afterwards.
+Restore `USE ROLE <OWNER_ROLE>; USE SECONDARY ROLES ALL;` afterwards.
 
 When a verification check fails:
 1. Log the failure: which check, what was expected, what was found.

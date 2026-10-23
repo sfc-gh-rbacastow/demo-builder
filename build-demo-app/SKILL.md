@@ -109,9 +109,10 @@ cd {workdir}/app && npx tsc --noEmit -p . > /tmp/tsc.log 2>&1; echo EXIT $? >> /
 Type errors must be zero. Then build and deploy:
 ```bash
 cd {workdir}/app && npm run build > /tmp/build.log 2>&1; echo EXIT $? >> /tmp/build.log
+snow connection test --connection <conn>   # re-test right before deploy, in the foreground
 snow app deploy --connection <conn> > /tmp/deploy.log 2>&1; echo EXIT $? >> /tmp/deploy.log
 ```
-Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it runs:** build the Phase 6 architecture diagram and assemble runbooks. Poll deploy status with `tail -3 /tmp/deploy.log`.
+Re-test the connection immediately before `snow app deploy` (foreground, never backgrounded): a cached browser token may have expired since preflight. If it fails or opens a browser login, stop and ask the user to run `! snow connection test --connection <conn>` or switch to a PAT/keypair connection, then re-test. Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it runs:** build the Phase 6 architecture diagram and assemble runbooks. Poll deploy status with `tail -3 /tmp/deploy.log`.
 
 **Route file rule:** Next.js route files (`app/api/*/route.ts`) may only export HTTP handlers (`GET`, `POST`, etc.) and `config`. Never export helper functions or constants from route files — put them in `lib/`.
 
@@ -129,7 +130,7 @@ After deploy, climb this ladder and report the highest rung reached in the Phase
 
 If rungs 4-5 are not possible (browser unavailable, per the spec's preflight results), say so and ask the user to load the URL and confirm: "The app is deployed at `<URL>`. I verified rungs 1-3 (events, API SQL, agent smoke test). Browser tools are unavailable, so I could not verify the UI renders correctly. Please open the URL and confirm the tabs, KPIs, and chat panel work." Never claim the app works without at least rung 3.
 
-**Governance story in the app:** `querySnowflake` runs with the service (owner) token, typically ACCOUNTADMIN, so the UI shows **unmasked data** by default. Pick one and record it in the Phase 7 outputs: deploy the app owned by `{DB}_ANALYST` so masking flows through; use `callersRights: true` in `lib/snowflake.ts` so masking follows the viewer's role; add a role-switcher that runs queries as different roles; or run the Phase 2c demo proof query in the chat to show three-role results.
+**Which role the app uses:** `querySnowflake` runs with the service (owner) token, i.e. the owner role, which the policies treat as unmasked/all rows — so by default the UI shows **unmasked data**. When Governance ran, set the app's query role to `{DB}_ANALYST` (masked, all rows) so the UI demonstrates masking; `{DB}_ANALYST` already has the semantic view and agent grants from Phase 5. Alternatives: `callersRights: true` in `lib/snowflake.ts` so masking follows the viewer's role; a role-switcher between `{DB}_ANALYST` and `{DB}_ENGINEER`; or the Phase 2c demo proof query in the chat. Record the choice in the Phase 7 outputs.
 
 No separate stop here. The deployment result goes into the final review below.
 

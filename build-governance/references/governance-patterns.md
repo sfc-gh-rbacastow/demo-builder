@@ -1,6 +1,18 @@
 # Governance Patterns (build-governance)
 
-Replace `<DB>`, `<WH>`, `<CURRENT_USER>`. Every statement below was run end-to-end in a scratch database before being written here.
+Replace `<DB>`, `<WH>`, `<CURRENT_USER>`, `<OWNER_ROLE>` (the role that runs the build and owns the objects; see `../../build-rbac/references/rbac-patterns.md`).
+
+There are no entitlement roles. Policies check three roles directly with `IS_ROLE_IN_SESSION`:
+
+| Role in session | Rows | PII / sensitive |
+|---|---|---|
+| `SYSADMIN` or `<OWNER_ROLE>` (covers ACCOUNTADMIN) | all | unmasked |
+| `{DB}_ANALYST` | all | masked |
+| `{DB}_ENGINEER` | filtered via the mapping table | masked |
+
+The owner branch also keeps Dynamic Table refresh correct: DTs refresh as their owner, so they read unmasked, unfiltered upstream data.
+
+If `<OWNER_ROLE>` is SYSADMIN or ACCOUNTADMIN, drop the redundant `IS_ROLE_IN_SESSION('<OWNER_ROLE>')` term. The policy role logic (owner / ANALYST / ENGINEER branches) was verified by running these exact expressions under three roles with `USE SECONDARY ROLES NONE`; run the access-matrix test below on every build to confirm the attached policies.
 
 ## 1. GOVERNANCE schema
 
@@ -25,22 +37,22 @@ CREATE OR REPLACE TAG <DB>.GOVERNANCE.ROW_FILTER_KEY
 
 ## 3. Masking policies
 
-All policies use `IS_ROLE_IN_SESSION`, never `CURRENT_ROLE() = 'ACCOUNTADMIN'`.
+All policies use `IS_ROLE_IN_SESSION`, never `CURRENT_ROLE() = '...'`. Only the owner branch sees real values; ANALYST, ENGINEER and everyone else get the masked value.
 
 ```sql
 -- VARCHAR PII (email, phone, name, address, SSN)
 CREATE OR REPLACE MASKING POLICY <DB>.GOVERNANCE.MASK_PII_STRING AS (val VARCHAR)
   RETURNS VARCHAR ->
   CASE
-    WHEN IS_ROLE_IN_SESSION('<DB>_PII_VIEWER') THEN val
+    WHEN IS_ROLE_IN_SESSION('SYSADMIN') OR IS_ROLE_IN_SESSION('<OWNER_ROLE>') THEN val
     ELSE '***MASKED***'
   END;
 
--- NUMBER sensitive (cost, margin, pricing, credit limit, revenue)
+-- NUMBER sensitive (cost, margin, pricing, credit limit)
 CREATE OR REPLACE MASKING POLICY <DB>.GOVERNANCE.MASK_SENSITIVE_NUMBER AS (val NUMBER)
   RETURNS NUMBER ->
   CASE
-    WHEN IS_ROLE_IN_SESSION('<DB>_PII_VIEWER') THEN val
+    WHEN IS_ROLE_IN_SESSION('SYSADMIN') OR IS_ROLE_IN_SESSION('<OWNER_ROLE>') THEN val
     ELSE NULL
   END;
 
@@ -48,7 +60,7 @@ CREATE OR REPLACE MASKING POLICY <DB>.GOVERNANCE.MASK_SENSITIVE_NUMBER AS (val N
 CREATE OR REPLACE MASKING POLICY <DB>.GOVERNANCE.MASK_PII_DATE AS (val DATE)
   RETURNS DATE ->
   CASE
-    WHEN IS_ROLE_IN_SESSION('<DB>_PII_VIEWER') THEN val
+    WHEN IS_ROLE_IN_SESSION('SYSADMIN') OR IS_ROLE_IN_SESSION('<OWNER_ROLE>') THEN val
     ELSE NULL
   END;
 ```
@@ -63,46 +75,15 @@ ALTER TAG <DB>.GOVERNANCE.PII_TYPE SET MASKING POLICY <DB>.GOVERNANCE.MASK_PII_D
 ALTER TAG <DB>.GOVERNANCE.SENSITIVITY SET MASKING POLICY <DB>.GOVERNANCE.MASK_SENSITIVE_NUMBER;
 ```
 
-## 5. Entitlement roles
+## 5. APPLY privileges
 
-These are checked by the policies. They layer on top of the functional roles from Phase 2b RBAC.
-
-```sql
-CREATE ROLE IF NOT EXISTS <DB>_PII_VIEWER     COMMENT = 'Sees unmasked PII and sensitive data';
-CREATE ROLE IF NOT EXISTS <DB>_NON_PII_VIEWER  COMMENT = 'Sees masked PII and sensitive data';
-CREATE ROLE IF NOT EXISTS <DB>_ALL_ROWS        COMMENT = 'Bypasses row-level filtering';
-```
-
-### Wire entitlement roles to functional roles
-
-The RBAC hierarchy is `{DB}_ANALYST → {DB}_ENGINEER → {DB}_ADMIN → SYSADMIN` (ENGINEER inherits ANALYST). Because of this inheritance:
-
-- **PII_VIEWER** → granted to `{DB}_ADMIN` only. ADMIN sees unmasked data.
-- **NON_PII_VIEWER** → granted to `{DB}_ANALYST`. ENGINEER inherits it via the chain. Both see masked data.
-- **ALL_ROWS** → granted to `{DB}_ADMIN` only. ANALYST gets all-rows access through the mapping table wildcard (`*`), not through ALL_ROWS — otherwise ENGINEER would inherit it and bypass the row filter.
+`<OWNER_ROLE>` creates the tags and policies and applies them. It holds APPLY TAG / MASKING POLICY / ROW ACCESS POLICY already when it is ACCOUNTADMIN; otherwise grant them to it (as ACCOUNTADMIN). Never grant APPLY to `{DB}_ANALYST` or `{DB}_ENGINEER`.
 
 ```sql
-GRANT ROLE <DB>_PII_VIEWER     TO ROLE <DB>_ADMIN;
-GRANT ROLE <DB>_NON_PII_VIEWER TO ROLE <DB>_ANALYST;
-GRANT ROLE <DB>_ALL_ROWS       TO ROLE <DB>_ADMIN;
-
--- Hierarchy: entitlement roles → SYSADMIN (so ACCOUNTADMIN can manage them)
-GRANT ROLE <DB>_PII_VIEWER     TO ROLE SYSADMIN;
-GRANT ROLE <DB>_NON_PII_VIEWER TO ROLE SYSADMIN;
-GRANT ROLE <DB>_ALL_ROWS       TO ROLE SYSADMIN;
-
--- Grant entitlement roles to the current user for demo purposes
-GRANT ROLE <DB>_PII_VIEWER     TO USER <CURRENT_USER>;
-GRANT ROLE <DB>_NON_PII_VIEWER TO USER <CURRENT_USER>;
-GRANT ROLE <DB>_ALL_ROWS       TO USER <CURRENT_USER>;
-```
-
-### APPLY privileges (admin role only)
-
-```sql
-GRANT APPLY TAG ON ACCOUNT              TO ROLE <DB>_ADMIN;
-GRANT APPLY MASKING POLICY ON ACCOUNT   TO ROLE <DB>_ADMIN;
-GRANT APPLY ROW ACCESS POLICY ON ACCOUNT TO ROLE <DB>_ADMIN;
+-- Only if <OWNER_ROLE> is not ACCOUNTADMIN:
+GRANT APPLY TAG ON ACCOUNT               TO ROLE <OWNER_ROLE>;
+GRANT APPLY MASKING POLICY ON ACCOUNT    TO ROLE <OWNER_ROLE>;
+GRANT APPLY ROW ACCESS POLICY ON ACCOUNT TO ROLE <OWNER_ROLE>;
 ```
 
 ## 6. Tag every PII and sensitive column
@@ -152,40 +133,34 @@ ALTER TABLE <DB>.GOLD.<TABLE> MODIFY COLUMN REGION
 
 ## 8. Row access mapping table
 
+Only ENGINEER is filtered, so only ENGINEER has rows here.
+
 ```sql
 CREATE OR REPLACE TABLE <DB>.GOVERNANCE.ROW_ACCESS_MAPPING (
-  ROLE_NAME   VARCHAR NOT NULL,
-  ALLOWED_VALUE VARCHAR NOT NULL,
-  COMMENT = 'Maps functional roles to allowed row-filter values. ''*'' = all values.'
-);
+  ROLE_NAME     VARCHAR NOT NULL,
+  ALLOWED_VALUE VARCHAR NOT NULL
+) COMMENT = 'Row-filter values allowed for the filtered functional role';
 
--- ANALYST: wildcard → sees all rows (without the ALL_ROWS entitlement role)
--- ENGINEER: specific regions → filtered
 INSERT INTO <DB>.GOVERNANCE.ROW_ACCESS_MAPPING (ROLE_NAME, ALLOWED_VALUE) VALUES
-  ('<DB>_ANALYST',  '*'),
   ('<DB>_ENGINEER', 'North America'),
   ('<DB>_ENGINEER', 'Europe');
 ```
 
-The region values for ENGINEER should come from the generated data. Pick 2-3 of the generated regions so ENGINEER sees a meaningful subset.
+Pick 2-3 of the generated filter values (`SELECT DISTINCT <filter_col>` from a fact table) so ENGINEER sees a meaningful subset.
 
 ## 9. Row access policy
 
 ```sql
 CREATE OR REPLACE ROW ACCESS POLICY <DB>.GOVERNANCE.ROW_FILTER
   AS (filter_val VARCHAR) RETURNS BOOLEAN ->
-    IS_ROLE_IN_SESSION('<DB>_ALL_ROWS')
-    OR EXISTS (
-      SELECT 1 FROM <DB>.GOVERNANCE.ROW_ACCESS_MAPPING m
-      WHERE m.ROLE_NAME = CURRENT_ROLE()
-      AND (m.ALLOWED_VALUE = filter_val OR m.ALLOWED_VALUE = '*')
-    );
+    IS_ROLE_IN_SESSION('SYSADMIN') OR IS_ROLE_IN_SESSION('<OWNER_ROLE>')   -- owner: all rows
+    OR IS_ROLE_IN_SESSION('<DB>_ANALYST')                                 -- analyst: all rows
+    OR (IS_ROLE_IN_SESSION('<DB>_ENGINEER') AND EXISTS (                  -- engineer: mapped values
+          SELECT 1 FROM <DB>.GOVERNANCE.ROW_ACCESS_MAPPING m
+          WHERE m.ROLE_NAME = '<DB>_ENGINEER' AND m.ALLOWED_VALUE = filter_val));
 ```
 
-**How it works:**
-- `{DB}_ADMIN`: inherits `ALL_ROWS` → `IS_ROLE_IN_SESSION` returns TRUE → all rows
-- `{DB}_ANALYST`: no `ALL_ROWS`; `CURRENT_ROLE()` = `{DB}_ANALYST`; mapping has `'*'` → all rows
-- `{DB}_ENGINEER`: no `ALL_ROWS`; `CURRENT_ROLE()` = `{DB}_ENGINEER`; mapping has specific regions → filtered
+Any other role sees no rows. The mapping-table lookup runs with the policy owner's rights, so the functional roles need no grant on `GOVERNANCE`.
 
 ## 10. Attach row access policy to tables
 
@@ -214,17 +189,17 @@ ALTER DYNAMIC TABLE <DB>.GOLD.<TABLE> ADD ROW ACCESS POLICY
 
 | Role | Rows | PII/sensitive | Mechanism |
 |------|------|---------------|-----------|
-| `{DB}_ADMIN` | all | unmasked | `ALL_ROWS` + `PII_VIEWER` entitlement roles |
-| `{DB}_ANALYST` | all | masked | mapping table wildcard `*` + `NON_PII_VIEWER` |
-| `{DB}_ENGINEER` | filtered | masked | mapping table specific entries + `NON_PII_VIEWER` (inherited) |
+| `<OWNER_ROLE>` (SYSADMIN and above) | all | unmasked | owner branch of every policy |
+| `{DB}_ANALYST` | all | masked | ANALYST branch of `ROW_FILTER`; masking ELSE |
+| `{DB}_ENGINEER` | filtered | masked | mapping table; masking ELSE |
 
 ## Access-matrix test
 
 Run sequentially, one batch per role. Each batch starts with `USE ROLE <role>; USE SECONDARY ROLES NONE; USE WAREHOUSE <WH>;`.
 
 ```sql
--- ── ADMIN: expect all rows, unmasked ──
-USE ROLE <DB>_ADMIN;
+-- ── OWNER: expect all rows, unmasked ──
+USE ROLE <OWNER_ROLE>;
 USE SECONDARY ROLES NONE;
 USE WAREHOUSE <WH>;
 SELECT REGION, COUNT(*) FROM <DB>.GOLD.<FACT_TABLE> GROUP BY REGION ORDER BY REGION;
@@ -237,7 +212,7 @@ USE ROLE <DB>_ANALYST;
 USE SECONDARY ROLES NONE;
 USE WAREHOUSE <WH>;
 SELECT REGION, COUNT(*) FROM <DB>.GOLD.<FACT_TABLE> GROUP BY REGION ORDER BY REGION;
--- Should show ALL regions (same as ADMIN)
+-- Should show ALL regions (same as OWNER)
 SELECT <PII_COL>, <FINANCIAL_COL> FROM <DB>.GOLD.<DIM_TABLE> LIMIT 5;
 -- PII: '***MASKED***'; financial: NULL
 
@@ -251,13 +226,13 @@ SELECT <PII_COL>, <FINANCIAL_COL> FROM <DB>.GOLD.<DIM_TABLE> LIMIT 5;
 -- PII: '***MASKED***'; financial: NULL
 
 -- ── Restore ──
-USE ROLE ACCOUNTADMIN;
+USE ROLE <OWNER_ROLE>;
 USE SECONDARY ROLES ALL;
 ```
 
 ## Demo proof query
 
-The same query run as three roles shows three different results. Include this in the demo summary:
+The same query run as `<OWNER_ROLE>`, `{DB}_ANALYST` and `{DB}_ENGINEER` shows three different results. Include this in the demo summary:
 
 ```sql
 -- Run this query as each role to show governance in action:
@@ -273,7 +248,7 @@ LIMIT 10;
 
 ## Teardown (reverse order)
 
-Run as ACCOUNTADMIN. Unset policies and tags before dropping them (Snowflake blocks DROP on in-use policies/tags).
+Run as `<OWNER_ROLE>`. Unset policies and tags before dropping them (Snowflake blocks DROP on in-use policies/tags).
 
 ```sql
 -- 1. Unset row access policies from tables
@@ -329,18 +304,9 @@ DROP TABLE IF EXISTS <DB>.GOVERNANCE.ROW_ACCESS_MAPPING;
 -- 7. Drop GOVERNANCE schema
 DROP SCHEMA IF EXISTS <DB>.GOVERNANCE;
 
--- 8. Revoke APPLY privileges from admin role
-REVOKE APPLY TAG ON ACCOUNT              FROM ROLE <DB>_ADMIN;
-REVOKE APPLY MASKING POLICY ON ACCOUNT   FROM ROLE <DB>_ADMIN;
-REVOKE APPLY ROW ACCESS POLICY ON ACCOUNT FROM ROLE <DB>_ADMIN;
-
--- 9. Revoke entitlement roles from users
-REVOKE ROLE <DB>_PII_VIEWER     FROM USER <CURRENT_USER>;
-REVOKE ROLE <DB>_NON_PII_VIEWER FROM USER <CURRENT_USER>;
-REVOKE ROLE <DB>_ALL_ROWS       FROM USER <CURRENT_USER>;
-
--- 10. Drop entitlement roles (reverse hierarchy order)
-DROP ROLE IF EXISTS <DB>_ALL_ROWS;
-DROP ROLE IF EXISTS <DB>_NON_PII_VIEWER;
-DROP ROLE IF EXISTS <DB>_PII_VIEWER;
+-- 8. Only if APPLY was granted to a non-ACCOUNTADMIN owner in § 5:
+REVOKE APPLY TAG ON ACCOUNT               FROM ROLE <OWNER_ROLE>;
+REVOKE APPLY MASKING POLICY ON ACCOUNT    FROM ROLE <OWNER_ROLE>;
+REVOKE APPLY ROW ACCESS POLICY ON ACCOUNT FROM ROLE <OWNER_ROLE>;
+-- The functional roles are dropped in the RBAC teardown; governance creates no roles.
 ```

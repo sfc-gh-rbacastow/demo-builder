@@ -27,7 +27,7 @@ Run the SHOW commands from `references/architecture-html.md` § Introspection qu
 
 Build a single self-contained `{workdir}/demo-architecture.html` following `references/architecture-html.md`:
 - Database as the centre box with schema cards inside
-- Account-level objects (warehouse, functional roles, entitlement roles, React app) outside the database box
+- Account-level objects (warehouse, the two functional roles each granted to SYSADMIN, React app) outside the database box; the database role hierarchy (`_R → _RW → _DDL`) inside each schema
 - Relationship lines for DT flow, SV→GOLD, agent→SV, agent→search, app→agent, policies→schemas, role hierarchy
 - Only schemas and objects that actually exist appear
 - Group long lists (e.g. "GOLD: 12 tables" with names listed small)

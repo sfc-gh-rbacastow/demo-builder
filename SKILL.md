@@ -5,7 +5,7 @@ description: "Build end-to-end Snowflake demo environments for SE customer engag
 
 # Demo Builder
 
-Build production-quality Snowflake demo environments for SE customer engagements. Scratch path: synthetic data generated directly into GOLD tables (RAW → SILVER → GOLD Dynamic Tables are an optional component), tag-based governance (masking, row access, entitlement roles), semantic view, Cortex Search, Cortex Agents, a branded React app, and architecture diagrams. BYO path: the same AI layer and app built on the user's existing gold-layer databases.
+Build production-quality Snowflake demo environments for SE customer engagements. Scratch path: synthetic data generated directly into GOLD tables (RAW → SILVER → GOLD Dynamic Tables are an optional component), tag-based governance (masking, row access checked directly against the functional roles), semantic view, Cortex Search, Cortex Agents, a branded React app, and architecture diagrams. BYO path: the same AI layer and app built on the user's existing gold-layer databases.
 
 ## When to Use
 
@@ -46,7 +46,7 @@ Log a start and end timestamp for every phase in the SQL log header. Timestamps 
 
 ## Step 0: Intake (STOP 1 of 2)
 
-All inputs are gathered here. No later phase asks the user for anything except the Phase 5 semantic-view/agents approval (STOP 2).
+All inputs are gathered here. No later phase asks the user for anything except the Phase 5 semantic-view/agents approval (STOP 2). The preflight snow CLI connection question (React app ON, browser-login or failing connection; `shared/templates/preflight.md` check 1) is part of STOP 1.
 
 Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. Use at most two `ask_user_question` calls:
 
@@ -66,7 +66,7 @@ If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note i
 
 Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime` and `Artifact stage`. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary.
 
-**Step 0.5: Preflight** (immediately after writing the spec): run `shared/templates/preflight.md`. Check snow CLI, role, node, browser, and web search. Record results in the spec. Report all gaps at once — do not stop on the first failure. If role is insufficient, stop. Other failures get fallbacks and continue.
+**Step 0.5: Preflight** (immediately after writing the spec): run `shared/templates/preflight.md`. Check role, node, browser, and web search; when React app is ON, also the snow CLI connection (check 1), resolved within STOP 1 if it fails. Record results in the spec. Report all gaps at once — do not stop on the first failure. If role is insufficient, stop. Other failures get fallbacks and continue.
 
 **Environment setup** (immediately after preflight): create the ARTIFACTS stage on **every runtime** (it is needed for file-first execution of large SQL, not just artifact persistence):
 ```sql
@@ -142,8 +142,8 @@ Scratch produces every item selected at intake; BYO produces 5-12.
 1. Database with GOLD and ANALYTICS (+ RAW, SILVER, ML when ticked)
 2. Synthetic data, 2-3 years, PK/FK declared: in GOLD by default, in RAW only with pipeline
 3. SILVER Dynamic Tables (cleaning: dedup, NULL handling, casts, derived columns) and GOLD Dynamic Tables, only with pipeline
-4. Tag-based governance (if selected): tags, masking policies, row access policy, entitlement roles, demo proof query
-5. Standard RBAC (if selected): `<SCHEMA>_R/_RW/_DDL` database roles and `{DB}_ANALYST/_ENGINEER/_ADMIN` functional roles
+4. Tag-based governance (if selected): tags, masking policies, row access policy, demo proof query (owner vs ANALYST vs ENGINEER)
+5. Standard RBAC (if selected): `<SCHEMA>_R/_RW/_DDL` database roles and `{DB}_ANALYST` (`_R`) and `{DB}_ENGINEER` (`_RW`) functional roles, each granted only to SYSADMIN; `_DDL` to the owner role
 6. Semantic view with 20+ VQRs
 7. Cortex Search service (if selected)
 8. General agent + role-scoped agent (if selected)

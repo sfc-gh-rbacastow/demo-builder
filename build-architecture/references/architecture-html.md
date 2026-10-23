@@ -9,8 +9,9 @@ Produce a single self-contained HTML file (`demo-architecture.html`) that shows 
 ```
 ┌──────────────────── Account-level objects ────────────────────┐
 │  Warehouse: <WH>                                              │
-│  Functional roles: ADMIN → ENGINEER → ANALYST → SYSADMIN      │
-│  (+ entitlement roles if Governance)                          │
+│  SYSADMIN ─┬─ <DB>_ANALYST   (gets <S>_R)                     │
+│            ├─ <DB>_ENGINEER  (gets <S>_RW)                    │
+│            └─ owner role     (gets <S>_DDL, owns objects)     │
 │  React App (App Runtime service, if built)                    │
 │                                                               │
 │  ┌──────────── DATABASE: <DB> ────────────────────────────┐   │
@@ -68,7 +69,8 @@ SHOW TAGS IN SCHEMA <DB>.GOVERNANCE;           -- if GOVERNANCE exists
 SHOW MASKING POLICIES IN SCHEMA <DB>.GOVERNANCE;
 SHOW ROW ACCESS POLICIES IN SCHEMA <DB>.GOVERNANCE;
 SHOW DATABASE ROLES IN DATABASE <DB>;
-SHOW ROLES LIKE '<DB>_%';                      -- functional + entitlement roles
+SHOW ROLES LIKE '<DB>_%';                      -- the two functional roles
+SHOW GRANTS OF ROLE <DB>_ANALYST;              -- confirm grantee is SYSADMIN (not ENGINEER)
 SHOW WAREHOUSES LIKE '<WH>';
 ```
 
@@ -143,13 +145,12 @@ For each schema box, list objects grouped by type:
 | Masking policies | names |
 | Row access policies | names |
 | Mapping tables | name (ROW_ACCESS_MAPPING) |
-| Database roles | `_R`, `_RW`, `_DDL` per schema |
+| Database roles | per schema, drawn as the hierarchy `<S>_R → <S>_RW → <S>_DDL` |
 
 For account-level objects outside the DB box:
 
 | Object type | Display |
 |---|---|
 | Warehouse | name + size |
-| Functional roles | hierarchy diagram: ADMIN → ENGINEER → ANALYST (→ SYSADMIN) |
-| Entitlement roles | PII_VIEWER, NON_PII_VIEWER, ALL_ROWS (if governance) |
+| Functional roles | two side-by-side roles, each with its own arrow to SYSADMIN (no arrow between them): `<DB>_ANALYST` → `_R` roles, `<DB>_ENGINEER` → `_RW` roles; owner role → `_DDL` roles |
 | React app | App Runtime service name + URL (if deployed) |

@@ -211,8 +211,8 @@ SHOW DYNAMIC TABLES IN SCHEMA <DB>.GOLD;
 Run the full access-matrix test from `build-governance/references/governance-patterns.md` § "Access-matrix test". Verify all nine cells:
 
 ```sql
--- ADMIN: all rows, unmasked
-USE ROLE <DB>_ADMIN;
+-- OWNER (SYSADMIN or the build role): all rows, unmasked
+USE ROLE <OWNER_ROLE>;
 USE SECONDARY ROLES NONE;
 SELECT COUNT(DISTINCT REGION) AS REGIONS, MAX(EMAIL) AS PII, SUM(GROSS_MARGIN) AS FIN FROM <DB>.GOLD.<TABLE>;
 -- expect: all regions, real email, real margin
@@ -229,7 +229,7 @@ USE SECONDARY ROLES NONE;
 SELECT COUNT(DISTINCT REGION) AS REGIONS, MAX(EMAIL) AS PII, SUM(GROSS_MARGIN) AS FIN FROM <DB>.GOLD.<TABLE>;
 -- expect: 2-3 regions only, '***MASKED***', NULL
 
-USE ROLE ACCOUNTADMIN;
+USE ROLE <OWNER_ROLE>;
 USE SECONDARY ROLES ALL;
 ```
 

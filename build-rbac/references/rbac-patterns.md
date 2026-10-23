@@ -1,6 +1,22 @@
 # RBAC Patterns (build-rbac)
 
-Replace `<DB>`, `<S>`, `<WH>`, `<CURRENT_USER>`. Every statement below was run end-to-end in a scratch database before being written here.
+Replace `<DB>`, `<S>`, `<WH>`, `<CURRENT_USER>`, `<OWNER_ROLE>`.
+
+`<OWNER_ROLE>` is the role that runs the build and owns the demo objects: `SELECT CURRENT_ROLE()` at the start of the build, normally `SYSADMIN` (or `ACCOUNTADMIN`, which holds SYSADMIN). Record it in `## Environment` → `Owner role`.
+
+## Model
+
+- **Database roles (access roles), per schema, in a hierarchy:** `<S>_R` → granted to `<S>_RW` → granted to `<S>_DDL`.
+- **Two functional (account) roles only:** `{DB}_ANALYST` gets `_R` database roles; `{DB}_ENGINEER` gets `_RW` database roles.
+- **Functional roles are never granted to each other.** Each is granted only to `SYSADMIN` and to the current user.
+- **`_DDL` database roles go to `<OWNER_ROLE>`**, which creates and owns every object.
+
+```
+SYSADMIN ──┬── {DB}_ANALYST  ── <S>_R   (GOLD, ANALYTICS[, ML])
+           ├── {DB}_ENGINEER ── <S>_RW  (every schema)
+           └── <OWNER_ROLE>  ── <S>_DDL (every schema)    -- if <OWNER_ROLE> is not SYSADMIN/ACCOUNTADMIN, grant it to SYSADMIN
+inside <DB>:  <S>_R → <S>_RW → <S>_DDL
+```
 
 ## Access roles, per schema `<S>`
 
@@ -41,54 +57,49 @@ GRANT CREATE SEMANTIC VIEW, CREATE CORTEX SEARCH SERVICE, CREATE AGENT
   ON SCHEMA <DB>.ANALYTICS TO DATABASE ROLE <DB>.ANALYTICS_DDL;
 ```
 
-## Functional roles
-
-These roles are designed so governance (Phase 2c tag-based masking + row access) can layer on top without changes: ADMIN gets full rights on every schema, ANALYST and ENGINEER are read-oriented on curated data and never see RAW/SILVER directly.
+## Functional roles and owner
 
 ```sql
-CREATE ROLE IF NOT EXISTS <DB>_ANALYST  COMMENT = 'Reads curated data (GOLD, ANALYTICS[, ML]) and AI objects';
-CREATE ROLE IF NOT EXISTS <DB>_ENGINEER COMMENT = 'Builds pipelines in RAW/SILVER/GOLD[/ML]; inherits ANALYST';
-CREATE ROLE IF NOT EXISTS <DB>_ADMIN    COMMENT = 'Owns the demo database objects; inherits ENGINEER';
+CREATE ROLE IF NOT EXISTS <DB>_ANALYST  COMMENT = 'Reads curated data (GOLD, ANALYTICS[, ML]) and uses AI objects';
+CREATE ROLE IF NOT EXISTS <DB>_ENGINEER COMMENT = 'Reads and writes data in every demo schema';
 
--- ANALYST: curated read only (never RAW or SILVER)
+-- ANALYST: _R on curated schemas only (never RAW or SILVER)
 GRANT DATABASE ROLE <DB>.GOLD_R      TO ROLE <DB>_ANALYST;
 GRANT DATABASE ROLE <DB>.ANALYTICS_R TO ROLE <DB>_ANALYST;
 GRANT DATABASE ROLE <DB>.ML_R        TO ROLE <DB>_ANALYST;      -- only if ML
 
--- ENGINEER: build every data layer that exists
-GRANT DATABASE ROLE <DB>.RAW_DDL    TO ROLE <DB>_ENGINEER;      -- only if RAW
-GRANT DATABASE ROLE <DB>.SILVER_DDL TO ROLE <DB>_ENGINEER;      -- only if SILVER
-GRANT DATABASE ROLE <DB>.GOLD_DDL   TO ROLE <DB>_ENGINEER;
-GRANT DATABASE ROLE <DB>.ML_DDL     TO ROLE <DB>_ENGINEER;      -- only if ML
+-- ENGINEER: _RW on every schema that exists
+GRANT DATABASE ROLE <DB>.RAW_RW       TO ROLE <DB>_ENGINEER;    -- only if RAW
+GRANT DATABASE ROLE <DB>.SILVER_RW    TO ROLE <DB>_ENGINEER;    -- only if SILVER
+GRANT DATABASE ROLE <DB>.GOLD_RW      TO ROLE <DB>_ENGINEER;
+GRANT DATABASE ROLE <DB>.ML_RW        TO ROLE <DB>_ENGINEER;    -- only if ML
+GRANT DATABASE ROLE <DB>.ANALYTICS_RW TO ROLE <DB>_ENGINEER;
 
--- ADMIN: everything, including the AI schema
-GRANT DATABASE ROLE <DB>.ANALYTICS_DDL TO ROLE <DB>_ADMIN;
+-- OWNER: _DDL on every schema (it creates and owns the objects)
+GRANT DATABASE ROLE <DB>.<S>_DDL TO ROLE <OWNER_ROLE>;          -- repeat per schema
 
--- Hierarchy
-GRANT ROLE <DB>_ANALYST  TO ROLE <DB>_ENGINEER;
-GRANT ROLE <DB>_ENGINEER TO ROLE <DB>_ADMIN;
-GRANT ROLE <DB>_ADMIN    TO ROLE SYSADMIN;
+-- Both functional roles roll up to SYSADMIN only. Never grant one to the other.
+GRANT ROLE <DB>_ANALYST  TO ROLE SYSADMIN;
+GRANT ROLE <DB>_ENGINEER TO ROLE SYSADMIN;
 
 -- Warehouse
 GRANT USAGE ON WAREHOUSE <WH> TO ROLE <DB>_ANALYST;
 GRANT USAGE ON WAREHOUSE <WH> TO ROLE <DB>_ENGINEER;
-GRANT USAGE, OPERATE ON WAREHOUSE <WH> TO ROLE <DB>_ADMIN;
 
 -- Current user
 GRANT ROLE <DB>_ANALYST  TO USER <CURRENT_USER>;
 GRANT ROLE <DB>_ENGINEER TO USER <CURRENT_USER>;
-GRANT ROLE <DB>_ADMIN    TO USER <CURRENT_USER>;
 ```
 
-BYO: `<DB>_ANALYST` gets `<S>_R` and `<DB>_ENGINEER` gets `<S>_RW` on each source schema; `<DB>_ADMIN` gets `<S>_DDL`. Do not grant DDL on the user's schemas to the engineer role.
+BYO: `<DB>_ANALYST` gets `<S>_R` and `<DB>_ENGINEER` gets `<S>_RW` on each source schema; `<OWNER_ROLE>` gets `_DDL` only on the schema that holds the demo's AI objects. Do not grant DDL on the user's own schemas.
 
 ## Expected access matrix (scratch)
 
 | Role | RAW | SILVER | GOLD | ML | ANALYTICS |
 |---|---|---|---|---|---|
 | `<DB>_ANALYST` | denied | denied | read | read | read + SV/search/agent usage |
-| `<DB>_ENGINEER` | create | create | create | create | read |
-| `<DB>_ADMIN` | create | create | create | create | create |
+| `<DB>_ENGINEER` | read/write | read/write | read/write | read/write | read/write + SV/search/agent usage; no CREATE |
+| `<OWNER_ROLE>` | create (owner) | create | create | create | create |
 
 ## Access-matrix test
 
@@ -101,29 +112,31 @@ SELECT COUNT(*) FROM <DB>.GOLD.<ANY_TABLE>;
 SELECT COUNT(*) FROM <DB>.RAW.<ANY_TABLE>;
 -- ANALYST: expect "Insufficient privileges ... INSERT"
 INSERT INTO <DB>.GOLD.<ANY_TABLE> SELECT * FROM <DB>.GOLD.<ANY_TABLE> WHERE 1 = 0;
--- ENGINEER: expect success (RAW if it exists)
+-- ENGINEER: expect success (RAW if it exists), and DML succeeds
 SELECT COUNT(*) FROM <DB>.RAW.<ANY_TABLE>;
+INSERT INTO <DB>.GOLD.<ANY_TABLE> SELECT * FROM <DB>.GOLD.<ANY_TABLE> WHERE 1 = 0;
 -- ENGINEER: expect "Insufficient privileges ... CREATE VIEW"
-CREATE VIEW <DB>.ANALYTICS.RBAC_PROBE AS SELECT 1 AS X;
--- ADMIN: expect success, then drop it
-CREATE VIEW <DB>.ANALYTICS.RBAC_PROBE AS SELECT 1 AS X;
-DROP VIEW <DB>.ANALYTICS.RBAC_PROBE;
+CREATE VIEW <DB>.GOLD.RBAC_PROBE AS SELECT 1 AS X;
+-- OWNER: expect success, then drop it
+CREATE VIEW <DB>.GOLD.RBAC_PROBE AS SELECT 1 AS X;
+DROP VIEW <DB>.GOLD.RBAC_PROBE;
+-- Hierarchy: expect no row granting one functional role to the other
+SHOW GRANTS OF ROLE <DB>_ANALYST;    -- grantees: SYSADMIN and users only
+SHOW GRANTS OF ROLE <DB>_ENGINEER;   -- grantees: SYSADMIN and users only
 ```
 
-Finish with `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;`. Record each result in the Phase 2b outputs.
+Finish with `USE ROLE <OWNER_ROLE>; USE SECONDARY ROLES ALL;`. Record each result in the Phase 2b outputs.
 
 ## Teardown (reverse order)
 
-Revoke every functional role from users first, then drop in reverse hierarchy order. Run as ACCOUNTADMIN.
+Run as `<OWNER_ROLE>` (or ACCOUNTADMIN). Revoke the functional roles from users first, then drop them, then the database roles.
 
 ```sql
 -- 1. Revoke from users (the current user and any others granted during the demo)
-REVOKE ROLE <DB>_ADMIN    FROM USER <CURRENT_USER>;
 REVOKE ROLE <DB>_ENGINEER FROM USER <CURRENT_USER>;
 REVOKE ROLE <DB>_ANALYST  FROM USER <CURRENT_USER>;
 
--- 2. Drop functional roles (top of hierarchy down)
-DROP ROLE IF EXISTS <DB>_ADMIN;
+-- 2. Drop the two functional roles (independent; any order)
 DROP ROLE IF EXISTS <DB>_ENGINEER;
 DROP ROLE IF EXISTS <DB>_ANALYST;
 
@@ -138,4 +151,4 @@ DROP DATABASE ROLE IF EXISTS <DB>.<S>_RW;
 DROP DATABASE ROLE IF EXISTS <DB>.<S>_R;
 ```
 
-Dropping a functional role that owns objects (e.g. Dynamic Tables an engineer built) transfers their ownership to the dropping role, so run this as ACCOUNTADMIN before `DROP DATABASE`. On BYO the database stays, so the database-role drops are required; only drop roles that demo-builder created (the three functional roles and the per-schema access roles for schemas listed in the spec).
+On scratch, `DROP DATABASE` removes the database roles too; dropping them first is harmless. On BYO the database stays, so the database-role drops are required. Only drop roles demo-builder created: the two functional roles and the per-schema access roles for schemas listed in the spec.

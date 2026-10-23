@@ -8,7 +8,7 @@ Every phase uses these when the demo spec does not say otherwise. A phase that f
 |---|---|
 | Database | `<CUSTOMER>_DEMO` |
 | Warehouse | `<CUSTOMER>_WH`, MEDIUM, `AUTO_SUSPEND = 120`, `AUTO_RESUME = TRUE` |
-| Standard RBAC | ON. Database roles `<DB>.<SCHEMA>_R/_RW/_DDL` per data schema; functional roles `<DB>_ANALYST`, `<DB>_ENGINEER`, `<DB>_ADMIN` rolled up to SYSADMIN and granted to the current user (`build-rbac`) |
+| Standard RBAC | ON. Database roles `<DB>.<SCHEMA>_R/_RW/_DDL` per data schema; two functional roles `<DB>_ANALYST` (`_R`) and `<DB>_ENGINEER` (`_RW`), each granted only to SYSADMIN and the current user; `_DDL` goes to the owner role (`build-rbac`) |
 | Workdir | `./<customer>_demo` |
 | History | 3 years |
 | Data size | `medium` |
@@ -91,8 +91,9 @@ Never both.
 Standard RBAC (`build-rbac`, Phase 2b) is its own component, independent of masking.
 
 - Access roles are database roles, one set per data schema (GOLD, ANALYTICS, plus RAW/SILVER/ML when they exist): `<S>_R` (USAGE + SELECT on all and future tables, views, Dynamic Tables), `<S>_RW` (`_R` + DML), `<S>_DDL` (`_RW` + CREATE objects). They nest R → RW → DDL.
-- Functional roles are account roles named after the database: `<DB>_ANALYST` (GOLD/ANALYTICS/ML read, never RAW or SILVER), `<DB>_ENGINEER` (DDL on data layers; inherits ANALYST), `<DB>_ADMIN` (DDL everywhere incl. ANALYTICS; inherits ENGINEER) → SYSADMIN.
-- No phase other than `build-rbac` creates roles. Later phases only grant their new AI objects to `<DB>_ANALYST`.
+- Functional roles are two account roles named after the database: `<DB>_ANALYST` (`_R` on GOLD/ANALYTICS/ML, never RAW or SILVER) and `<DB>_ENGINEER` (`_RW` on every schema). They are never granted to each other; each is granted only to SYSADMIN and the current user.
+- The owner role (the role running the build, normally SYSADMIN or ACCOUNTADMIN; recorded as `Owner role` in `## Environment`) holds every `_DDL` database role, creates and owns every object, and applies tags and policies.
+- No phase other than `build-rbac` creates roles. Later phases only grant their new AI objects to `<DB>_ANALYST` and `<DB>_ENGINEER`.
 - Role tests always run with `USE SECONDARY ROLES NONE`.
 
 ## Governance
@@ -102,10 +103,10 @@ Tag-based governance (Phase 2c, `build-governance`) is ON by default. Selecting 
 - All objects live in `<DB>.GOVERNANCE`: tags (`PII_TYPE`, `SENSITIVITY`, `ROW_FILTER_KEY`), masking policies, row access policy, mapping table.
 - **Masking is tag-based:** policies are attached to tags, not to individual columns. Tagging a column auto-applies the matching policy. All policies use `IS_ROLE_IN_SESSION`, never `CURRENT_ROLE() = 'ACCOUNTADMIN'`.
 - **Row access is direct-attach:** the `ROW_FILTER_KEY` tag identifies which tables carry the filter dimension; governance uses the tag inventory to find them and attaches the row access policy to each table directly (not via the tag).
-- **Entitlement roles** (`{DB}_PII_VIEWER`, `{DB}_NON_PII_VIEWER`, `{DB}_ALL_ROWS`) layer onto the functional roles from Phase 2b.
+- **No entitlement roles.** Policies check roles directly with `IS_ROLE_IN_SESSION`: owner role (SYSADMIN and above) unmasked/all rows; `{DB}_ANALYST` masked/all rows; `{DB}_ENGINEER` masked/filtered via the mapping table.
 - APPLY TAG / APPLY MASKING POLICY / APPLY ROW ACCESS POLICY go to the admin role only.
 - When Governance is on, generate-data must include PII columns, financial columns, and a REGION row-filter dimension.
-- The demo proof query — same SQL run as ADMIN, ANALYST, ENGINEER — shows three different results. It goes in the final summary and as a suggested demo question.
+- The demo proof query — same SQL run as the owner role, ANALYST, ENGINEER — shows three different results. It goes in the final summary and as a suggested demo question.
 
 ## Test tiers (`data-testing.md`)
 

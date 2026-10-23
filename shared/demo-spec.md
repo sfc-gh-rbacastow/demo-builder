@@ -40,16 +40,17 @@ Rules:
 - Schemas: GOLD, ANALYTICS[, RAW, SILVER][, ML]
 - Warehouse: {CUSTOMER}_WH (MEDIUM)
 - Access roles (if Standard RBAC): {DB}.<SCHEMA>_R / _RW / _DDL per data schema
-- Functional roles (if Standard RBAC): {DB}_ANALYST, {DB}_ENGINEER, {DB}_ADMIN → SYSADMIN
-- Entitlement roles (if Governance): {DB}_PII_VIEWER, {DB}_NON_PII_VIEWER, {DB}_ALL_ROWS
+- Functional roles (if Standard RBAC): {DB}_ANALYST (_R), {DB}_ENGINEER (_RW), each → SYSADMIN only (never granted to each other)
+- Owner role: {OWNER_ROLE} (role running the build; holds _DDL, owns objects, applies tags/policies)
 - Governance schema (if Governance): {DB}.GOVERNANCE
 - Connection: {connection name}
+- Owner role: {OWNER_ROLE} (CURRENT_ROLE() at build start; owns objects, holds _DDL)
 - Workdir: {path}
 - SQL log: {workdir}/{customer}_sql_log.sql
 - Runtime: local | snowflake
 - Artifact stage: @{CUSTOMER}_DEMO.PUBLIC.ARTIFACTS
 - Preflight:
-  - snow CLI: pass | fail
+  - snow CLI (React app ON only): pass | fail | skipped — authenticator {authenticator}
   - Role: {ROLE} (sufficient | insufficient)
   - Node: v{X} | unavailable
   - Browser: available | unavailable

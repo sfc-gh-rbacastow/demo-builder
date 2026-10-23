@@ -1,12 +1,12 @@
 ---
 name: build-governance
-description: "Child of demo-builder (Phase 2c, optional). Build tag-based governance for a demo database: tags (PII_TYPE, SENSITIVITY, ROW_FILTER_KEY), tag-based masking policies, a row access policy with mapping table, and entitlement roles ({DB}_PII_VIEWER, _NON_PII_VIEWER, _ALL_ROWS). Requires Standard RBAC (Phase 2b). Selecting Governance at intake auto-selects RBAC. Runs standalone given a demo spec .md path. Triggers: demo governance, demo tags, demo masking, demo row access, tag-based masking, row-level security demo, PII viewer roles."
+description: "Child of demo-builder (Phase 2c, optional). Build tag-based governance for a demo database: tags (PII_TYPE, SENSITIVITY, ROW_FILTER_KEY), tag-based masking policies, and a row access policy with mapping table. Policies check the owner role, {DB}_ANALYST and {DB}_ENGINEER directly with IS_ROLE_IN_SESSION; no extra roles. Requires Standard RBAC (Phase 2b). Selecting Governance at intake auto-selects RBAC. Runs standalone given a demo spec .md path. Triggers: demo governance, demo tags, demo masking, demo row access, tag-based masking, row-level security demo."
 parent_skill: demo-builder
 ---
 
 Requires: spec `## Intake` (Governance ticked, Standard RBAC ticked, Path, pipeline flag), `## Environment` (Database, Schemas, Warehouse), `### Phase 2b: Standard RBAC` done. GOLD tables must exist (default path: after Phase 2; pipeline path: after Phase 3 Step 3.2).
-Produces: `<DB>.GOVERNANCE` schema with tags, masking policies, row access policy, mapping table; entitlement roles `{DB}_PII_VIEWER`, `{DB}_NON_PII_VIEWER`, `{DB}_ALL_ROWS`; tags on every PII and sensitive column across all layers (RAW, SILVER, GOLD when pipeline; GOLD only otherwise); row access policy on every table with a filter dimension. Writes `### Phase 2c: Governance` and appends `-- Phase 2c` SQL to the log.
-Standalone: point me at a demo spec .md. Re-running: `CREATE OR REPLACE` is safe for policies and tags; entitlement roles use `IF NOT EXISTS`.
+Produces: `<DB>.GOVERNANCE` schema with tags, masking policies, row access policy, mapping table (no new roles); tags on every PII and sensitive column across all layers (RAW, SILVER, GOLD when pipeline; GOLD only otherwise); row access policy on every table with a filter dimension. Writes `### Phase 2c: Governance` and appends `-- Phase 2c` SQL to the log.
+Standalone: point me at a demo spec .md. Re-running: `CREATE OR REPLACE` is safe for policies and tags.
 
 # Build Governance (demo-builder Phase 2c)
 
@@ -22,30 +22,30 @@ Log every statement to the SQL log under `-- ── Phase 2c: Governance ── 
 
 ## Design overview
 
-Governance creates objects in `<DB>.GOVERNANCE` and enforces access through **tags and entitlement roles**:
+Governance creates objects in `<DB>.GOVERNANCE` and enforces access through **tags and the existing roles**:
 
 1. **Tags** classify columns: `PII_TYPE` (email, phone, name, etc.), `SENSITIVITY` (financial), `ROW_FILTER_KEY` (marks the row-filter dimension).
-2. **Masking is tag-based**: masking policies are attached to tags via `ALTER TAG ... SET MASKING POLICY`. Tagging a column auto-applies the matching policy — no per-column `ALTER TABLE ... SET MASKING POLICY` needed.
-3. **Row access is NOT tag-based** (direct attach is simpler and GA). The `ROW_FILTER_KEY` tag identifies which tables carry the filter dimension; the build phase uses the tag inventory to find them and attaches the row access policy to each table directly.
-4. **Entitlement roles** (`{DB}_PII_VIEWER`, `{DB}_NON_PII_VIEWER`, `{DB}_ALL_ROWS`) are what the policies check via `IS_ROLE_IN_SESSION`. They layer onto the functional roles from Phase 2b.
+2. **Masking is tag-based**: masking policies are attached to tags via `ALTER TAG ... SET MASKING POLICY`. Tagging a column auto-applies the matching policy.
+3. **Row access is NOT tag-based** (direct attach is simpler and GA). The `ROW_FILTER_KEY` tag identifies which tables carry the filter dimension; the policy is attached to each table directly.
+4. **No entitlement roles.** Policies check the roles directly with `IS_ROLE_IN_SESSION`: the owner role (`SYSADMIN` and above, which covers ACCOUNTADMIN, plus `<OWNER_ROLE>` if it is custom), `{DB}_ANALYST`, and `{DB}_ENGINEER`.
 
 ### Access matrix
 
-| Functional role | Rows | PII/sensitive | Mechanism |
+| Role | Rows | PII/sensitive | Mechanism |
 |---|---|---|---|
-| `{DB}_ADMIN` | all | unmasked | inherits `ALL_ROWS` + `PII_VIEWER` |
-| `{DB}_ANALYST` | all | masked | mapping table wildcard `*` + inherits `NON_PII_VIEWER` |
-| `{DB}_ENGINEER` | filtered | masked | mapping table specific entries + inherits `NON_PII_VIEWER` |
+| `<OWNER_ROLE>` (SYSADMIN and above) | all | unmasked | owner branch of every policy |
+| `{DB}_ANALYST` | all | masked | ANALYST branch of `ROW_FILTER`; masking ELSE |
+| `{DB}_ENGINEER` | filtered | masked | mapping-table rows for `{DB}_ENGINEER`; masking ELSE |
 
-**Why ANALYST doesn't get the ALL_ROWS role:** the RBAC hierarchy is `ANALYST → ENGINEER → ADMIN` (ENGINEER inherits ANALYST). Granting `ALL_ROWS` to ANALYST would leak it to ENGINEER. Instead, ANALYST sees all rows through the mapping table wildcard.
+Because the functional roles are never granted to each other (Phase 2b), the ANALYST branch can't leak to ENGINEER.
 
 ## Step 2c.1: Create governance schema and objects
 
-Create the `GOVERNANCE` schema, tags, masking policies, row access policy, mapping table, and entitlement roles — all from `references/governance-patterns.md` §§ 1–5. Grant the entitlement roles to the functional roles per the access matrix.
+Create the `GOVERNANCE` schema, tags, masking policies, mapping table and row access policy from `references/governance-patterns.md` §§ 1–4, 8–9. No roles are created.
 
 ### APPLY privileges
 
-Grant `APPLY TAG`, `APPLY MASKING POLICY`, and `APPLY ROW ACCESS POLICY` on account to `{DB}_ADMIN` only. (These are needed to attach tags and policies; no other functional role gets them.)
+`<OWNER_ROLE>` creates and applies every tag and policy. If it is not ACCOUNTADMIN, grant it `APPLY TAG`, `APPLY MASKING POLICY` and `APPLY ROW ACCESS POLICY` on account (§ 5). Never grant APPLY to `{DB}_ANALYST` or `{DB}_ENGINEER`.
 
 ## Step 2c.2: Tag every PII and sensitive column
 
@@ -59,8 +59,7 @@ For Dynamic Tables use `ALTER DYNAMIC TABLE` instead of `ALTER TABLE`.
 
 1. **Tag** the row-filter dimension column (e.g. `REGION`) on every GOLD table that has it, using `ROW_FILTER_KEY`.
 2. **Populate the mapping table** (`<DB>.GOVERNANCE.ROW_ACCESS_MAPPING`):
-   - `{DB}_ANALYST` → `*` (all values)
-   - `{DB}_ENGINEER` → 2-3 specific values from the generated data (query `SELECT DISTINCT <filter_col>` from a fact table to get the values)
+   - `{DB}_ENGINEER` → 2-3 specific values (ANALYST and the owner see all rows through the policy itself, so they have no mapping rows) from the generated data (query `SELECT DISTINCT <filter_col>` from a fact table to get the values)
 3. **Find tables** with the `ROW_FILTER_KEY` tag using `INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS`.
 4. **Attach** the row access policy to each table using the tagged column as the policy argument.
 
@@ -72,7 +71,7 @@ Run the access-matrix tests from `references/governance-patterns.md` § "Access-
 
 **Required checks (every cell of the access matrix):**
 
-| Check | ADMIN | ANALYST | ENGINEER |
+| Check | OWNER | ANALYST | ENGINEER |
 |---|---|---|---|
 | Row count (all regions vs. subset) | all | all | subset |
 | PII column (real vs. masked) | real value | `***MASKED***` | `***MASKED***` |
@@ -82,11 +81,11 @@ Also verify:
 - Tags are applied: `SELECT * FROM TABLE(INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('<DB>.GOVERNANCE.PII_TYPE', 'TAG'))` returns the expected columns.
 - Row access policy is attached: `SELECT * FROM TABLE(INFORMATION_SCHEMA.POLICY_REFERENCES(POLICY_NAME => '<DB>.GOVERNANCE.ROW_FILTER'))` returns the expected tables.
 
-End with `USE ROLE ACCOUNTADMIN; USE SECONDARY ROLES ALL;`.
+End with `USE ROLE <OWNER_ROLE>; USE SECONDARY ROLES ALL;`.
 
 ### Demo proof
 
-Record a demo proof query for the final summary and as a suggested demo question. The same query run as ADMIN, ANALYST, and ENGINEER shows three different results:
+Record a demo proof query for the final summary and as a suggested demo question. The same query run as `<OWNER_ROLE>`, ANALYST, and ENGINEER shows three different results:
 
 ```
 -- Demo proof: run as each functional role to show governance
@@ -100,11 +99,11 @@ LIMIT 10;
 ## Outputs (write to `### Phase 2c: Governance`)
 
 - Status: done / failed / skipped
-- Objects: GOVERNANCE schema FQN, tags (FQNs), masking policies (FQNs), row access policy FQN, mapping table FQN, entitlement roles
+- Objects: GOVERNANCE schema FQN, tags (FQNs), masking policies (FQNs), row access policy FQN, mapping table FQN
 - Tagged columns: list of `<TABLE>.<COL> → <TAG> = '<value>'`
 - Row access tables: list of tables with the row access policy attached
 - Access-matrix results: pass/fail per role per check
-- Demo proof query: the exact SQL and its three-role output
+- Demo proof query: the exact SQL and its output as owner, ANALYST and ENGINEER
 - Notes: anything defaulted or skipped
 
 ## Important rules
@@ -117,7 +116,7 @@ The governance generator should emit per-table blocks so a single table can be r
 
 ### DT owner and masking
 
-Dynamic Tables refresh as their owner (typically ACCOUNTADMIN). The entitlement roles (PII_VIEWER, ALL_ROWS) must roll up to SYSADMIN, so ACCOUNTADMIN sees unmasked PII and all rows during refresh. If that grant chain is broken, GOLD DTs silently fill with `***MASKED***` and lose rows.
+Dynamic Tables refresh as their owner, `<OWNER_ROLE>`. The policies' owner branch (`IS_ROLE_IN_SESSION('SYSADMIN') OR IS_ROLE_IN_SESSION('<OWNER_ROLE>')`) returns real values and all rows during refresh. If the owner role is missing from that branch (for example a custom owner role that isn't listed), GOLD DTs silently fill with `***MASKED***` and lose rows.
 
 **Verification:** after governance, force-refresh one GOLD DT and assert its row count is unchanged.
 
@@ -129,14 +128,14 @@ Mask cost, margin, compensation, and payout. **Keep the headline revenue metric 
 
 Instead of many individual checks, use one query per role that returns a pass/fail row set:
 ```sql
-USE ROLE <DB>_<ROLE>; USE SECONDARY ROLES NONE; USE WAREHOUSE <WH>;
+USE ROLE <ROLE>; USE SECONDARY ROLES NONE;   -- <OWNER_ROLE>, <DB>_ANALYST, <DB>_ENGINEER USE WAREHOUSE <WH>;
 SELECT CURRENT_ROLE() AS role,
   (SELECT LISTAGG(DISTINCT REGION, ',') WITHIN GROUP (ORDER BY REGION) FROM <DB>.GOLD.<FACT>) AS regions_visible,
   (SELECT COUNT(*) FROM <DB>.GOLD.<FACT>) AS fact_rows,
   (SELECT <PII_COL> FROM <DB>.GOLD.<DIM> ORDER BY 1 LIMIT 1) AS pii_sample,
   (SELECT SUM(<FIN_COL>) FROM <DB>.GOLD.<FACT>) AS fin_sample;
 ```
-ADMIN: all regions, real PII, real numbers. ANALYST: all regions, `***MASKED***`, NULL. ENGINEER: subset of regions, `***MASKED***`, NULL.
+OWNER: all regions, real PII, real numbers. ANALYST: all regions, `***MASKED***`, NULL. ENGINEER: subset of regions, `***MASKED***`, NULL.
 
 ## Troubleshooting
 
@@ -144,4 +143,5 @@ ADMIN: all regions, real PII, real numbers. ANALYST: all regions, `***MASKED***`
 - `Column already has a masking policy`: unset the direct policy before tagging. A column cannot have both a direct masking policy and a tag-based one — the direct policy takes precedence, so remove it.
 - `Row access policy already attached`: a table can have only one row access policy. Drop the old one first.
 - `Cannot drop tag / Cannot drop masking policy`: the tag or policy is in use. Unset it from all columns/tags first (see teardown).
-- `Mapping table not accessible`: the row access policy references the mapping table. The functional roles need `SELECT` on `<DB>.GOVERNANCE.ROW_ACCESS_MAPPING`. Grant it to the `GOVERNANCE_R` database role if one exists, or directly to each functional role.
+- ENGINEER sees zero rows: check the mapping table holds `<DB>_ENGINEER` rows whose values match the data exactly (case and spacing). The lookup runs as the policy owner, so no grant on the mapping table is needed.
+- Every role sees unmasked data in a test: secondary roles are on. Run `USE SECONDARY ROLES NONE` first; `IS_ROLE_IN_SESSION` counts secondary roles.

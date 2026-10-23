@@ -409,14 +409,18 @@ CREATE OR REPLACE AGENT <DB>.ANALYTICS.<AGENT_NAME>
 
 ### Grants to functional roles
 
-Only when Standard RBAC ran (Phase 2b). Data access already comes from the access roles; on scratch, `ANALYTICS_R` future grants also cover these objects, so the explicit grants below are a belt-and-braces step that also works on BYO and on objects created before Phase 2b.
+Only when Standard RBAC ran (Phase 2b). Data access already comes from the access roles; on scratch, `ANALYTICS_R` future grants (inside `ANALYTICS_RW` for ENGINEER) also cover these objects, so the explicit grants below are a belt-and-braces step that also works on BYO and on objects created before Phase 2b.
 
 ```sql
--- AI objects: ANALYST reads, and ENGINEER/ADMIN inherit it
+-- AI objects: grant to BOTH functional roles (they are never granted to each other)
 GRANT SELECT, REFERENCES ON SEMANTIC VIEW <DB>.ANALYTICS.<SV> TO ROLE <DB>_ANALYST;
-GRANT USAGE ON CORTEX SEARCH SERVICE <DB>.ANALYTICS.<CSS> TO ROLE <DB>_ANALYST;   -- if Cortex Search
+GRANT SELECT, REFERENCES ON SEMANTIC VIEW <DB>.ANALYTICS.<SV> TO ROLE <DB>_ENGINEER;
+GRANT USAGE ON CORTEX SEARCH SERVICE <DB>.ANALYTICS.<CSS> TO ROLE <DB>_ANALYST;    -- if Cortex Search
+GRANT USAGE ON CORTEX SEARCH SERVICE <DB>.ANALYTICS.<CSS> TO ROLE <DB>_ENGINEER;   -- if Cortex Search
 GRANT USAGE ON AGENT <DB>.ANALYTICS.<COMPANY>_AGENT TO ROLE <DB>_ANALYST;
-GRANT USAGE ON AGENT <DB>.ANALYTICS.<COMPANY>_<ROLE>_AGENT TO ROLE <DB>_ANALYST;  -- if role-scoped agent
+GRANT USAGE ON AGENT <DB>.ANALYTICS.<COMPANY>_AGENT TO ROLE <DB>_ENGINEER;
+GRANT USAGE ON AGENT <DB>.ANALYTICS.<COMPANY>_<ROLE>_AGENT TO ROLE <DB>_ANALYST;   -- if role-scoped agent
+GRANT USAGE ON AGENT <DB>.ANALYTICS.<COMPANY>_<ROLE>_AGENT TO ROLE <DB>_ENGINEER;  -- if role-scoped agent
 ```
 
 Do not grant database, schema or table privileges here; that belongs to build-rbac. If Standard RBAC was not ticked, skip this block and note it in the Phase 5 outputs.
