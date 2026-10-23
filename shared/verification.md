@@ -99,4 +99,4 @@ Do not retry more than once. Do not silently continue past a failed verification
 
 ### 7. Final summary must state UI verification level (if Phase 7 ran)
 
-The final summary must state which rung of the app verification ladder (`build-demo-app/references/app-verification.md`) was reached. Never claim the app works without verifying at least rung 3 (agent smoke test). If the browser is unavailable, say so and ask the user to confirm.
+The final summary must state which rung of the app verification ladder (`build-demo-app/SKILL.md` § Step 7.6) was reached. Never claim the app works without verifying at least rung 3 (agent smoke test). If the browser is unavailable, say so and ask the user to confirm.

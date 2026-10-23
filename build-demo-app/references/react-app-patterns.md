@@ -1,6 +1,6 @@
 # React App Template — Construction Guide
 
-This document explains the files in `assets/app-template.zip`, what each placeholder means, and how to customize the template for a new customer demo. The template is shipped as a zip to stay within the skill catalog's 50-file limit. Unzip it first (see `build-demo-app/SKILL.md` Step 7.1). The template produces a Next.js 16 + React 19 + Tailwind v4 app deployed to Snowflake App Runtime.
+This document explains the files packed in `assets/app-template.md`, what each placeholder means, and how to customize the template for a new customer demo. The template is packed into one text file because the skill catalog allows at most 50 files per skill and no binary files. Unpack it first with `python3 <SKILL_DIR>/assets/unpack_template.py <SKILL_DIR>/assets/app-template.md {workdir}/app` (see `build-demo-app/SKILL.md` Step 7.1); to change the template itself, unpack, edit, and repack with `assets/pack_template.py`. The template produces a Next.js 16 + React 19 + Tailwind v4 app deployed to Snowflake App Runtime.
 
 ## Placeholder Reference
 
@@ -34,7 +34,6 @@ This document explains the files in `assets/app-template.zip`, what each placeho
 | `tsconfig.json` | TypeScript config with `@/` path alias |
 | `postcss.config.mjs` | **REQUIRED.** Activates `@tailwindcss/postcss`. Without it, Tailwind classes are never compiled and the app looks completely broken. |
 | `next.config.mjs` | `output: "standalone"` for SPCS, `turbopack.root` pinned to `__dirname` to prevent Next.js 16 re-rooting |
-| `vitest.config.ts` | Test config |
 | `components.json` | shadcn/ui config (slate base, CSS variables) |
 
 ### App Shell (fill placeholders)

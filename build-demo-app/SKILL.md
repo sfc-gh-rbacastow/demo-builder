@@ -36,24 +36,19 @@ Start after Phase 5 is complete. The app is built and deployed; Phase 6 (archite
 
 ### Step 7.1: Scaffold from template
 
-The app template is shipped as a zip (to stay within the skill catalog's 50-file limit). Unzip it into the working directory:
+The app template is packed into one plain-text file, `<SKILL_DIR>/assets/app-template.md`, because the skill catalog allows at most 50 files per skill and no binary files. Unpack it into the working directory:
 
 ```bash
-unzip -q <SKILL_DIR>/assets/app-template.zip -d {workdir}/app
+python3 <SKILL_DIR>/assets/unpack_template.py <SKILL_DIR>/assets/app-template.md {workdir}/app
 ```
 
-If `unzip` is not available:
+It prints the file count (36). The template provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
 
-```python
-import zipfile, pathlib
-zipfile.ZipFile(pathlib.Path('<SKILL_DIR>') / 'assets' / 'app-template.zip').extractall('{workdir}/app')
-```
-
-The template provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
-
-> **Contributors:** to edit the template, unzip it, make changes, and re-zip:
+> **Contributors:** never hand-edit `app-template.md`. Unpack, edit the real files, then pack:
 > ```bash
-> cd /tmp/app-template && zip -r <path-to>/assets/app-template.zip . -x '*/node_modules/*' '*/.next/*'
+> python3 assets/unpack_template.py assets/app-template.md /tmp/tpl
+> # ... edit /tmp/tpl ...
+> python3 assets/pack_template.py /tmp/tpl assets/app-template.md
 > ```
 
 Fill every `<PLACEHOLDER>` in the copied files using values from the demo spec. See `references/react-app-patterns.md` for the full placeholder table. Key files to fill:
@@ -73,6 +68,22 @@ Use the colors, logo and tone in `## Branding` and the title in `## App`. If a v
 - `lib/constants.ts` — `APP_TITLE`, `LOGO_SRC`, `CHART_COLORS`
 - `public/` — logo and favicon
 - `app/layout.tsx` — metadata
+
+**Extracting brand colors from the company website** (when `## Branding` has no colors yet). One pass with `curl`, no browser needed:
+
+```bash
+U=https://www.<company>.com
+curl -sL "$U" -o /tmp/home.html
+for c in $(grep -oE 'href="[^"]+\.css' /tmp/home.html | sed 's/href="//'); do
+  [[ $c == /* ]] && c="$U$c"; curl -sL "$c"
+done > /tmp/all.css
+for i in $(grep -oE "@import url\('[^']+'\)" /tmp/all.css | sed -E "s/@import url\('\.?//;s/'\)//"); do
+  curl -sL "$U/styles$i"
+done >> /tmp/all.css
+grep -oiE -- '--(brand|primary|accent|color-[a-z]+)[a-z0-9-]*:\s*#[0-9a-f]{3,8}' /tmp/all.css | sort -u | head -20
+```
+
+If the grep returns nothing, the CSS may come from a CDN on another domain: fetch the full-URL `<link>` tags in the homepage instead. The logo is usually an inline `<svg>` in the homepage `<header>`/`<nav>`; extract it, or download the logo image URL. If neither colors nor logo are found, fall back to Snowflake blue `#29B5E8` and a text badge. Write the colors and logo path to `## Branding` in the spec.
 
 ### Step 7.3: Customize tabs
 
@@ -95,7 +106,7 @@ Poll with `tail -3 /tmp/npm.log`. Then:
 ```bash
 cd {workdir}/app && npx tsc --noEmit -p . > /tmp/tsc.log 2>&1; echo EXIT $? >> /tmp/tsc.log
 ```
-Type errors (excluding `__tests__/`) must be zero. Then build and deploy:
+Type errors must be zero. Then build and deploy:
 ```bash
 cd {workdir}/app && npm run build > /tmp/build.log 2>&1; echo EXIT $? >> /tmp/build.log
 snow app deploy --connection <conn> > /tmp/deploy.log 2>&1; echo EXIT $? >> /tmp/deploy.log
@@ -106,7 +117,19 @@ Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it ru
 
 **Multi-agent support:** if both a general agent and role-scoped agent were created, the template's `lib/constants.ts` should define an `AGENTS` map with per-agent paths and suggested questions. The chat sidebar picks the active agent from a selector.
 
-**Verification:** after deploy, run the verification ladder in `references/app-verification.md`. Report the highest rung reached in the Phase 7 outputs.
+### Step 7.6: Verification ladder
+
+After deploy, climb this ladder and report the highest rung reached in the Phase 7 outputs:
+
+1. **Events check:** `snow app events` shows `Ready` with no stack traces.
+2. **API SQL check:** each API route's SQL executes directly in Snowflake and returns the expected KPI values.
+3. **Agent smoke test:** each agent answers a sample question via `DATA_AGENT_RUN` (see `../build-ai-layer/references/ai-layer.md` § Agent Smoke Test).
+4. **Browser screenshot:** a browser snapshot shows tabs rendered and KPIs non-empty, with no console errors.
+5. **Chat verification:** the chat panel streams an answer with a chart in the browser.
+
+If rungs 4-5 are not possible (browser unavailable, per the spec's preflight results), say so and ask the user to load the URL and confirm: "The app is deployed at `<URL>`. I verified rungs 1-3 (events, API SQL, agent smoke test). Browser tools are unavailable, so I could not verify the UI renders correctly. Please open the URL and confirm the tabs, KPIs, and chat panel work." Never claim the app works without at least rung 3.
+
+**Governance story in the app:** `querySnowflake` runs with the service (owner) token, typically ACCOUNTADMIN, so the UI shows **unmasked data** by default. Pick one and record it in the Phase 7 outputs: deploy the app owned by `{DB}_ANALYST` so masking flows through; use `callersRights: true` in `lib/snowflake.ts` so masking follows the viewer's role; add a role-switcher that runs queries as different roles; or run the Phase 2c demo proof query in the chat to show three-role results.
 
 No separate stop here. The deployment result goes into the final review below.
 

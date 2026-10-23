@@ -1,31 +1,29 @@
-# App Template (zipped)
+# App Template (packed)
 
-`app-template.zip` contains the Next.js 16 + React 19 + Tailwind v4 demo app
-scaffold. It is shipped as a zip because the Snowflake skill catalog limits each
-skill to **50 files**, 2 MB per file, and 10 MB total — the unzipped template
-alone is ~40 files.
+`app-template.md` holds the whole Next.js 16 + React 19 + Tailwind v4 demo app
+scaffold (36 files) as plain text: each file is a `### FILE: <path>` heading
+followed by a fenced block with its exact contents.
 
-## Using the template
+It is packed because the Snowflake skill catalog allows at most **50 files per
+skill** (2 MB per file, 10 MB total) and **no binary files**.
+
+## Use (Step 7.1)
 
 ```bash
-unzip -q <SKILL_DIR>/assets/app-template.zip -d {workdir}/app
+python3 <SKILL_DIR>/assets/unpack_template.py <SKILL_DIR>/assets/app-template.md {workdir}/app
 ```
 
-If `unzip` is not available (some Snowflake runtimes):
+Then fill the placeholders (see `../references/react-app-patterns.md`).
+`unpack_template.py` refuses absolute paths and paths that escape the target
+directory, and prints the file count.
 
-```python
-import zipfile, pathlib
-zipfile.ZipFile(pathlib.Path('<SKILL_DIR>') / 'assets' / 'app-template.zip').extractall('{workdir}/app')
+## Edit the template (contributors)
+
+```bash
+python3 unpack_template.py app-template.md /tmp/tpl
+# edit the real files in /tmp/tpl
+python3 pack_template.py /tmp/tpl app-template.md
 ```
 
-## Editing the template
-
-1. Unzip into a temp directory:
-   ```bash
-   mkdir /tmp/app-template && unzip -q assets/app-template.zip -d /tmp/app-template
-   ```
-2. Make your changes inside `/tmp/app-template/`.
-3. Re-zip (from inside the directory so paths stay relative):
-   ```bash
-   cd /tmp/app-template && zip -r ../../demo-builder/build-demo-app/assets/app-template.zip . -x '*/node_modules/*' '*/.next/*'
-   ```
+`pack_template.py` skips `node_modules/`, `.next/` and `.DS_Store`, and refuses
+binary files. Use inline SVG instead of image files.
