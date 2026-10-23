@@ -5,7 +5,7 @@ parent_skill: demo-builder
 ---
 
 Requires: spec `## Intake` (company, focus). Interactive use needs only a company name.
-Produces: `{workdir}/research-{company}.md` brief, the selected domain and use case; fills `pending-research` values in `## Branding`, `## Architecture` and `## Personas & questions`; writes `### Phase 1: Research & discovery`.
+Produces: `{workdir}/research-{company}.md` brief, the selected domain and use case; fills `pending-research` values in `## Branding` and `## Personas & questions`; writes `### Phase 1: Research & discovery`.
 Standalone: point me at a demo spec .md, or just name a company.
 
 # Company Research
@@ -214,5 +214,5 @@ State the selected data domain and proposed use case in one short block, and wri
 - Status: done / failed
 - Files: the research brief path
 - Notes: selected domain, use case summary, personas, key source systems, brand colors and logo found
-- Replace any `pending-research` values in `## Branding`, `## Architecture` and `## Personas & questions` with what the research found
+- Replace any `pending-research` values in `## Branding` and `## Personas & questions` with what the research found
 

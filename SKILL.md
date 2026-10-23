@@ -1,11 +1,11 @@
 ---
 name: demo-builder
-description: "Build end-to-end Snowflake demo environments for SE customer engagements, either from scratch (company research, synthetic data generated directly into GOLD, optional RAW→GOLD Dynamic Table transforms, governance) or on top of existing customer databases (bring your own data). Produces semantic views, Cortex Search, Cortex Agents, and a branded React app on Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, building a demo on existing databases, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo, demo on my database, bring your own data demo."
+description: "Build end-to-end Snowflake demo environments for SE customer engagements, either from scratch (company research, synthetic data generated directly into GOLD, optional full data pipeline RAW → SILVER → GOLD via Dynamic Tables, governance) or on top of existing customer databases (bring your own data). Produces semantic views, Cortex Search, Cortex Agents, and a branded React app on Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, building a demo on existing databases, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo, demo on my database, bring your own data demo."
 ---
 
 # Demo Builder
 
-Build production-quality Snowflake demo environments for SE customer engagements. Scratch path: synthetic data generated directly into GOLD tables (RAW → SILVER → GOLD Dynamic Tables are an optional component), masking policies, semantic view, Cortex Search, Cortex Agents, a branded React app, and architecture diagrams. BYO path: the same AI layer and app built on the user's existing gold-layer databases.
+Build production-quality Snowflake demo environments for SE customer engagements. Scratch path: synthetic data generated directly into GOLD tables (RAW → SILVER → GOLD Dynamic Tables are an optional component), tag-based governance (masking, row access checked directly against the functional roles), semantic view, Cortex Search, Cortex Agents, a branded React app, and architecture diagrams. BYO path: the same AI layer and app built on the user's existing gold-layer databases.
 
 ## When to Use
 
@@ -24,48 +24,60 @@ Each phase is its own skill, run sequentially in the main session. No background
 | 0 | `shared/byo-introspection.md` | BYO only |
 | 1 | `research-company/SKILL.md` | if Company research |
 | 2 | `generate-data/SKILL.md` | scratch |
-| 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if transforms |
+| 2b | `build-rbac/SKILL.md` | if Standard RBAC (scratch after 2, BYO after 0) |
+| 2c | `build-governance/SKILL.md` | if Governance (after GOLD exists: default after 2b, pipeline after 3.2); requires RBAC |
+| 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if pipeline; no role/policy creation |
 | 4 | `build-ml/SKILL.md` | if ML pipeline |
 | 5 | `build-ai-layer/SKILL.md` | always; includes search docs + service (STOP 2) |
-| 6 | `build-architecture/SKILL.md` | if Architecture diagrams |
-| 7 | `build-demo-app/SKILL.md` | if React app; last |
+| 7 | `build-demo-app/SKILL.md` | if React app |
+| 6 | `build-architecture/SKILL.md` | if Architecture diagrams; runs after all objects exist |
 
 Orchestration rule: before each phase, check that its `Requires:` line is satisfied by the spec. If anything is missing, stop and report it. Never pass context through conversation memory: phases read and write the spec.
 
 After every phase, run the verification gate (`shared/verification.md`). On failure: mark the phase failed in its `### Phase N` subsection, redo it once inline, re-verify; if it still fails, stop and tell the user exactly what failed and why.
 
+## Execution Rules
+
+All phases follow `shared/execution-rules.md`: file-first execution for large SQL (write → PUT → EXECUTE IMMEDIATE FROM), no heredocs, row-count assertions after every INSERT, real-clock timestamps, background execution for long commands, parenthesized mixed AND/OR. Read it before starting.
+
 ## Phase Timing
 
-Log a start and end ISO timestamp for every phase in the SQL log header (see `shared/sql-runbook.md` § Phase timing). This enables run-time comparison across demos.
+Log a start and end timestamp for every phase in the SQL log header. Timestamps must come from `SELECT CURRENT_TIMESTAMP()::VARCHAR` or the system `date` command — never written by hand (see `shared/execution-rules.md` § 4).
 
 ## Step 0: Intake (STOP 1 of 2)
 
-All inputs are gathered here. No later phase asks the user for anything except the Phase 5 semantic-view/agents approval (STOP 2).
+All inputs are gathered here. No later phase asks the user for anything except the Phase 5 semantic-view/agents approval (STOP 2). The preflight snow CLI connection question (React app ON, browser-login or failing connection; `shared/templates/preflight.md` check 1) is part of STOP 1.
 
 Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. Use at most two `ask_user_question` calls:
 
-**(a) Main form:**
-- **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
-- **Data size** (scratch): small (~5K) | medium (~50-200K) [default] | large (500K+)
-- **Components** (multiSelect; [x] = default ON): [x] Company research · [x] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app · [ ] ML pipeline · [ ] RAW→GOLD transforms (RAW + Dynamic Tables + RAW tests; default = generate GOLD directly) · [ ] SILVER layer (only with transforms) · [ ] PII masking (financial masking is always on) · [x] Full data-test suite (untick for core)
-- **Focus** (only if the company has multiple business units): default = primary division
+**Never merge or collapse options to fit the 6-option-per-question limit.** The split below is intentional; if a new component is added, move it to the question with fewer options or add a third question.
 
-**(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline, current-state source systems, include future state.
+**(a) Main form** — one `ask_user_question` call with up to 4 questions:
+1. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
+2. **Build components** (multiSelect; [x] = default ON): [x] Company research · [ ] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app
+3. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [x] Governance (tags, masking, row access; requires RBAC) · [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables) · [ ] ML pipeline · [x] Full data-test suite (untick for core)
+4. **Focus** (only if the company has multiple business units): default = primary division
 
-**Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, current/future architecture HTML, and the app source (zipped) plus the deployed app URL.
+If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note it in the spec echo: "Governance requires RBAC — Standard RBAC auto-selected."
 
-Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime` and `Artifact stage`. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary.
+**(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, data size (scratch; default medium), workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline.
 
-**Environment setup** (immediately after intake): if `Runtime: snowflake`, run:
+**Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, architecture diagram HTML, and the app source (zipped) plus the deployed app URL.
+
+Then write `{workdir}/{customer}_demo_spec.md` from the `shared/demo-spec.md` template, including `Runtime` and `Artifact stage`. Fields marked "from research" stay `pending-research` until the brief lands. Echo the spec path and a one-line summary. **If React app is ticked**, the echo must also state plainly that the app is **hosted in Snowflake on App Runtime, serverless**: an APPLICATION SERVICE on Snowpark Container Services with `compute_resource: SERVERLESS` (the default here, so a forgotten demo deploy stays cheap; it falls back to the managed compute pool if the CLI or account can't do serverless — see `build-demo-app/SKILL.md` Step 7.5). Deploy plus warm-up takes **about 5 minutes** before the URL responds. Include this warning verbatim: "Your mileage may vary on the app's appearance and usability. It depends on the quality and shape of the generated data."
+
+**Step 0.5: Preflight** (immediately after writing the spec): run `shared/templates/preflight.md`. Check role, node, browser, and web search; when React app is ON, also the snow CLI connection (check 1), resolved within STOP 1 if it fails. Record results in the spec. Report all gaps at once — do not stop on the first failure. If role is insufficient, stop. Other failures get fallbacks and continue.
+
+**Environment setup** (immediately after preflight): create the ARTIFACTS stage on **every runtime** (it is needed for file-first execution of large SQL, not just artifact persistence):
 ```sql
 CREATE STAGE IF NOT EXISTS <DB>.PUBLIC.ARTIFACTS
   DIRECTORY = (ENABLE = TRUE)
   ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE')
   COMMENT = 'demo-builder artifacts';
 ```
-Log it under `-- Phase 0: Environment setup` in the SQL log with start/end timestamps.
+The DB must exist first, so on scratch this runs after Phase 2.1 (CREATE DATABASE), not here. On BYO the DB already exists, so create the stage now. Log it under `-- Phase 0: Environment setup` in the SQL log with real timestamps (see `shared/execution-rules.md` § 4).
 
-BYO: run `shared/byo-introspection.md`, then go to Phase 5.
+BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then Phase 2c (if Governance), then Phase 5.
 
 ## Phase Order
 
@@ -73,23 +85,24 @@ Every phase runs sequentially in the main session. No phases run in the backgrou
 
 ```
 Step 0 Intake ─► write spec                                  STOP 1 of 2
-  ├─► [BYO] 0 introspection ─► 5
+  ├─► [BYO] 0 introspection ─► [2b RBAC] ─► [2c GOVERNANCE] ─► 5
   └─► 1 research (fills spec: branding, personas, source systems)
         └─► 2 generate-data
               default:    GOLD dims ─► GOLD facts               (no RAW/SILVER)
-              transforms: RAW dims ─► RAW facts ─► 2.4 RAW tests (no GOLD objects)
+              pipeline:   RAW dims ─► RAW facts ─► 2.4 RAW tests (no GOLD objects)
+                └─► [2b RBAC if ticked: access roles + functional roles, future grants]
                 └─► 3 transform-govern (always on scratch)
-                      default:    3.3 masking ─► 3.4 GOLD tests
-                      transforms: [3.1 SILVER] ─► 3.2 GOLD DTs ─► 3.3 masking ─► 3.4 GOLD tests
+                      default:    [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
+                      pipeline:   3.1 SILVER DTs ─► 3.2 GOLD DTs ─► [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
                         └─► [4 ML if ticked]
                               └─► 5 AI layer: search docs ─► SV ─► search svc ─► agents
                                                                     STOP 2 of 2
-                                    └─► 6 architecture HTML
-                                          └─► 7 app: scaffold, brand, tabs, routes, build, deploy (LAST)
+                                    └─► 7 app: scaffold, brand, tabs, routes, build, deploy
+                                          └─► 6 architecture diagram (introspects all objects)
                                                 └─► final assembly + review
 ```
 
-Skip rules: Company research OFF → skip 1. ML OFF → skip 4. Cortex Search OFF → skip search docs and search service in Phase 5. Architecture OFF → skip 6. React app OFF → skip 7. Transforms OFF → no RAW/SILVER, skip 2.4, 3.1, 3.2. SILVER needs transforms. Phase 3 is never skipped on scratch.
+Skip rules: Company research OFF → skip 1. Standard RBAC OFF → skip 2b (AI-layer grants then go to ACCOUNTADMIN only). Governance OFF → skip 2c. Governance requires RBAC: selecting Governance at intake auto-selects Standard RBAC. ML OFF → skip 4. Cortex Search OFF → skip search docs and search service in Phase 5. Architecture OFF → skip 6. React app OFF → skip 7. Full data pipeline OFF → no RAW/SILVER, skip 2.4, 3.1, 3.2; GOLD generated directly. Phase 3 is never skipped on scratch.
 
 ## Stopping Points
 
@@ -115,28 +128,27 @@ PUT file://{workdir}/{customer}_demo_setup.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_
 PUT file://{workdir}/{customer}_demo_teardown.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 PUT file://{workdir}/{customer}_test_queries.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 PUT file://{workdir}/research-{customer}.md @<DB>.PUBLIC.ARTIFACTS/research/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
-PUT file://{workdir}/current-state-architecture.html @<DB>.PUBLIC.ARTIFACTS/architecture/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
-PUT file://{workdir}/future-state-architecture.html @<DB>.PUBLIC.ARTIFACTS/architecture/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+PUT file://{workdir}/demo-architecture.html @<DB>.PUBLIC.ARTIFACTS/architecture/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 PUT file://{workdir}/app.zip @<DB>.PUBLIC.ARTIFACTS/app/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 ```
 
 Then run `LIST @<DB>.PUBLIC.ARTIFACTS;` and include the stage paths in the final summary.
 
-Present in one message: the app URL and chatbot check, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases.
+Present in one message: the app URL with the warm-up note ("allow about 5 minutes after deploy for the URL to respond") and chatbot check, or `App: local mode` with `http://localhost:3000` and its limits (local only, not shareable, stops when the terminal closes, not hosted in Snowflake) if Phase 7 ran in local mode, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases.
 
 ## Output
 
-Scratch produces every item selected at intake; BYO produces 6-12.
-1. Database with GOLD and ANALYTICS (+ RAW / SILVER / ML when ticked)
-2. Synthetic data, 2-3 years, PK/FK declared: in GOLD by default, in RAW only with transforms
-3. GOLD Dynamic Tables, only with transforms
-4. Financial masking (+ PII if selected or detected) on every layer that exists
-5. Analyst role with grants
+Scratch produces every item selected at intake; BYO produces 5-12.
+1. Database with GOLD and ANALYTICS (+ RAW, SILVER, ML when ticked)
+2. Synthetic data, 2-3 years, PK/FK declared: in GOLD by default, in RAW only with pipeline
+3. SILVER Dynamic Tables (cleaning: dedup, NULL handling, casts, derived columns) and GOLD Dynamic Tables, only with pipeline
+4. Tag-based governance (if selected): tags, masking policies, row access policy, demo proof query (owner vs ANALYST vs ENGINEER)
+5. Standard RBAC (if selected): `<SCHEMA>_R/_RW/_DDL` database roles and `{DB}_ANALYST` (`_R`) and `{DB}_ENGINEER` (`_RW`) functional roles, each granted only to SYSADMIN; `_DDL` to the owner role
 6. Semantic view with 20+ VQRs
 7. Cortex Search service (if selected)
 8. General agent + role-scoped agent (if selected)
-9. Current/future-state architecture HTML (if selected)
-10. Branded React app on App Runtime (if selected), built last
+9. Architecture diagram HTML showing all demo objects (if selected)
+10. Branded React app on Snowflake App Runtime, an APPLICATION SERVICE on Snowpark Container Services (if selected), built last; last-resort local mode (`npm run dev` on localhost) only when the snow connection can't be fixed
 11. `{customer}_demo_setup.sql`
 12. `{customer}_demo_teardown.sql`
 

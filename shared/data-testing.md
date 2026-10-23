@@ -4,7 +4,7 @@ Data quality testing is the MOST IMPORTANT task in the demo build. The threshold
 
 Where the tests run:
 - **Default path (GOLD generated directly):** once, against the GOLD tables in Step 3.4 (`transform-govern`).
-- **RAW→GOLD transforms path:** against RAW in Step 2.4 (`generate-data`), then the same query set against GOLD in Step 3.4 (`transform-govern`).
+- **Full data pipeline path:** against RAW in Step 2.4 (`generate-data`), then the same query set against GOLD in Step 3.4 (`transform-govern`).
 
 Test tiers, selected at intake:
 - **full** (default): every test in this file. Each section below is tagged `[core]` or `[full]`; the full tier runs both.
@@ -198,19 +198,42 @@ HAVING fact_rows = 0;
 
 ## 6. GOLD-Specific Tests (Step 3.4 only) [both tiers]
 
-### 6.1 DT Refresh Status (RAW→GOLD transforms path only)
+### 6.1 DT Refresh Status (Full data pipeline path only)
 ```sql
+SHOW DYNAMIC TABLES IN SCHEMA <DB>.SILVER;
+-- All should have scheduling_state = 'ACTIVE' and rows > 0
 SHOW DYNAMIC TABLES IN SCHEMA <DB>.GOLD;
 -- All should have scheduling_state = 'ACTIVE' and rows > 0
 ```
 
-### 6.2 Masking Verification
+### 6.2 Masking & Row Access Verification (only if Governance, Phase 2c)
+
+Run the full access-matrix test from `build-governance/references/governance-patterns.md` § "Access-matrix test". Verify all nine cells:
+
 ```sql
-USE ROLE <CUSTOMER>_ANALYST;
-SELECT * FROM <DB>.GOLD.<TABLE> LIMIT 5;
--- Financial columns should be NULL, PII columns should be '***MASKED***'
-USE ROLE ACCOUNTADMIN;
+-- OWNER (SYSADMIN or the build role): all rows, unmasked
+USE ROLE <OWNER_ROLE>;
+USE SECONDARY ROLES NONE;
+SELECT COUNT(DISTINCT REGION) AS REGIONS, MAX(EMAIL) AS PII, SUM(GROSS_MARGIN) AS FIN FROM <DB>.GOLD.<TABLE>;
+-- expect: all regions, real email, real margin
+
+-- ANALYST: all rows, masked
+USE ROLE <DB>_ANALYST;
+USE SECONDARY ROLES NONE;
+SELECT COUNT(DISTINCT REGION) AS REGIONS, MAX(EMAIL) AS PII, SUM(GROSS_MARGIN) AS FIN FROM <DB>.GOLD.<TABLE>;
+-- expect: all regions, '***MASKED***', NULL
+
+-- ENGINEER: filtered rows, masked
+USE ROLE <DB>_ENGINEER;
+USE SECONDARY ROLES NONE;
+SELECT COUNT(DISTINCT REGION) AS REGIONS, MAX(EMAIL) AS PII, SUM(GROSS_MARGIN) AS FIN FROM <DB>.GOLD.<TABLE>;
+-- expect: 2-3 regions only, '***MASKED***', NULL
+
+USE ROLE <OWNER_ROLE>;
+USE SECONDARY ROLES ALL;
 ```
+
+If Governance was not selected, skip this section.
 
 ### 6.3 Pre-VQR Testing
 Run every planned VQR query directly against GOLD tables BEFORE creating the semantic view. Every query must return sensible, non-empty results.

@@ -4,13 +4,13 @@ description: "Child of demo-builder (Phase 7, the last build step). Build and de
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Environment`, `## App`, `## Branding`, `### Phase 5: AI layer` (agent FQNs), GOLD tables (`### Phase 2`/`### Phase 3`, or `### Phase 0` for BYO), and `### Phase 6` done or skipped. Scaffolds, brands, wires and deploys the app.
+Requires: spec `## Environment`, `## App`, `## Branding`, `### Phase 5: AI layer` (agent FQNs), GOLD tables (`### Phase 2`/`### Phase 3`, or `### Phase 0` for BYO). Scaffolds, brands, wires and deploys the app.
 Produces: API routes wired to the agents, the build, the deployed app URL. Writes `### Phase 7: Demo app` and appends `-- Phase 7` SQL/commands to the log.
 Standalone: point me at a demo spec .md.
 
 # Build Demo App (demo-builder Phase 7)
 
-Deploy a branded React app to Snowflake App Runtime. This is the last build step.
+Deploy a branded React app to Snowflake App Runtime. Phase 6 (architecture diagram) can run while the app deploys — they don't depend on each other.
 
 ## When to Use
 
@@ -26,17 +26,36 @@ Deploy a branded React app to Snowflake App Runtime. This is the last build step
 
 **Load** `references/react-app-patterns.md`.
 
-**Order is fixed:** Phase 6 architecture diagrams finish first, the app is last.
+**Order is fixed:** the app runs after Phase 5 (AI layer). Phase 6 (architecture diagram) can run in parallel while the app deploys.
 
 ## Workflow
 
 ### Phase 7: React app (last build step)
 
-Start only after Phase 6 is complete (or Architecture diagrams = OFF). The app is the last thing built; nothing else waits on it.
+Start after Phase 5 is complete. The app is built and deployed; Phase 6 (architecture diagram) can run during the deploy wait.
+
+### Where the app runs
+
+By default the app is hosted in Snowflake on **Snowflake App Runtime**: an APPLICATION SERVICE (named by `app.yml` → `name`, e.g. `<CUSTOMER_UPPER>_APP`) running on Snowpark Container Services, **serverless by default**: the template's `app.yml` (v2) sets `compute_resource: SERVERLESS` so a forgotten demo deploy stays cheap. The build itself runs as an SPCS job service. If the serverless pre-checks in Step 7.5 fail, it falls back to the managed compute pool. Deploy plus warm-up takes about 5 minutes before the URL responds; say so whenever you report the URL. The intake echo also carries this warning: "Your mileage may vary on the app's appearance and usability. It depends on the quality and shape of the generated data."
+
+If the spec says `## App` → `Mode: local mode` (chosen at STOP 1 because the snow connection couldn't be fixed), do Steps 7.1-7.4, then follow § Local mode instead of Step 7.5's deploy.
 
 ### Step 7.1: Scaffold from template
 
-Copy `<SKILL_DIR>/assets/app-template/` to `{workdir}/app`. It provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
+The app template is packed into one plain-text file, `<SKILL_DIR>/assets/app-template.md`, because the skill catalog allows at most 50 files per skill and no binary files. Unpack it into the working directory:
+
+```bash
+python3 <SKILL_DIR>/assets/unpack_template.py <SKILL_DIR>/assets/app-template.md {workdir}/app
+```
+
+It prints the file count (36). The template provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
+
+> **Contributors:** never hand-edit `app-template.md`. Unpack, edit the real files, then pack:
+> ```bash
+> python3 assets/unpack_template.py assets/app-template.md /tmp/tpl
+> # ... edit /tmp/tpl ...
+> python3 assets/pack_template.py /tmp/tpl assets/app-template.md
+> ```
 
 Fill every `<PLACEHOLDER>` in the copied files using values from the demo spec. See `references/react-app-patterns.md` for the full placeholder table. Key files to fill:
 - `app.yml` — `<CUSTOMER_UPPER>`, `<USERNAME>`, `<WAREHOUSE>`, `<APP_TITLE>`, `<APP_DESCRIPTION>`, `<LOGO_FILE>`
@@ -56,6 +75,22 @@ Use the colors, logo and tone in `## Branding` and the title in `## App`. If a v
 - `public/` — logo and favicon
 - `app/layout.tsx` — metadata
 
+**Extracting brand colors from the company website** (when `## Branding` has no colors yet). One pass with `curl`, no browser needed:
+
+```bash
+U=https://www.<company>.com
+curl -sL "$U" -o /tmp/home.html
+for c in $(grep -oE 'href="[^"]+\.css' /tmp/home.html | sed 's/href="//'); do
+  [[ $c == /* ]] && c="$U$c"; curl -sL "$c"
+done > /tmp/all.css
+for i in $(grep -oE "@import url\('[^']+'\)" /tmp/all.css | sed -E "s/@import url\('\.?//;s/'\)//"); do
+  curl -sL "$U/styles$i"
+done >> /tmp/all.css
+grep -oiE -- '--(brand|primary|accent|color-[a-z]+)[a-z0-9-]*:\s*#[0-9a-f]{3,8}' /tmp/all.css | sort -u | head -20
+```
+
+If the grep returns nothing, the CSS may come from a CDN on another domain: fetch the full-URL `<link>` tags in the homepage instead. The logo is usually an inline `<svg>` in the homepage `<header>`/`<nav>`; extract it, or download the logo image URL. If neither colors nor logo are found, fall back to Snowflake blue `#29B5E8` and a text badge. Write the colors and logo path to `## Branding` in the spec.
+
 ### Step 7.3: Customize tabs
 
 Build the tabs listed in `## App` (default Chat + Dashboard + template defaults), tied to the persona outcomes in `## Personas & questions`, e.g. Dashboard, Forecast (if ML), What-If, Model Performance (if ML), Inventory, Customer Analytics. Each view has a component and an API route.
@@ -67,17 +102,77 @@ Build the tabs listed in `## App` (default Chat + Dashboard + template defaults)
 
 ### Step 7.5: Build and deploy
 
+**Use `npm install` (not `npm ci`)** — the template may not have a lockfile. Make sure `app.yml`'s install step also uses `npm install`.
+
+**Run long commands in the background** (see `../shared/execution-rules.md` § 5):
 ```bash
-cd "<project_folder>/<app_folder>" && npm run build && snow app deploy --connection <active_connection>
+cd {workdir}/app && npm install --include=dev --no-audit --no-fund > /tmp/npm.log 2>&1; echo EXIT $? >> /tmp/npm.log
+```
+Poll with `tail -3 /tmp/npm.log`. Then:
+```bash
+cd {workdir}/app && npx tsc --noEmit -p . > /tmp/tsc.log 2>&1; echo EXIT $? >> /tmp/tsc.log
+```
+Type errors must be zero. Then build and deploy:
+```bash
+cd {workdir}/app && npm run build > /tmp/build.log 2>&1; echo EXIT $? >> /tmp/build.log
+snow connection test --connection <conn>   # re-test right before deploy, in the foreground
+snow app deploy --help | grep -q -- --skip-certs-check && echo SERVERLESS_CLI_OK   # serverless pre-check
+snow app deploy --connection <conn> > /tmp/deploy.log 2>&1; echo EXIT $? >> /tmp/deploy.log
+```
+**Serverless pre-checks (before the first deploy).** `compute_resource` is **write-once**: it is fixed when the service is first created, and changing it later means dropping and recreating the service. So settle it before the first `snow app deploy`:
+
+1. **CLI:** `snow app deploy --help` must list `--skip-certs-check`. If it doesn't, the CLI predates serverless support (e.g. 3.28.0 lacks it): tell the user to upgrade the Snowflake CLI, or fall back.
+2. **Account parameters:** the CLI checks `ENABLE_EAA_FOR_CNG_INGRESS`, `ENABLE_OAUTH_DELEGATED_PROXY_FLOW` and `FEATURE_APPLICATION_SERVICE_COMPUTE_RESOURCE_SERVERLESS` at deploy time, before the service is created. These are usually not visible to `SHOW PARAMETERS`, so the CLI's prerequisite error is the check. If it reports a disabled parameter, tell the user verbatim, then fall back.
+3. **Fallback (tell the user, never silently):** say "Serverless isn't available here (<reason>); deploying on the default managed compute pool instead." Then set `compute_resource: MANAGED_COMPUTE_POOL` in `app.yml` (or delete the line if the CLI is too old to read it) and re-run the deploy. Record `Compute: managed compute pool (serverless unavailable: <reason>)` in `### Phase 7`.
+4. **First serverless deploy in an account:** if the CLI says certificate provisioning started, the deploy stops by design; issuance can take up to three hours. Tell the user and re-run the same deploy later, or fall back as in 3 if the demo can't wait. Never add `--skip-certs-check` unless the user asks.
+
+Serverless apps have **no event table**: logs come from `snow app events` with no time window, or `SYSTEM$GET_APPLICATION_SERVICE_LOGS`, plus `DESCRIBE APPLICATION SERVICE` for status. CPU, memory and restart history aren't available.
+
+Re-test the connection immediately before `snow app deploy` (foreground, never backgrounded): a cached browser token may have expired since preflight. If it fails or opens a browser login, stop and ask the user to run `! snow connection test --connection <conn>` or switch to a PAT/keypair connection, then re-test. Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it runs:** build the Phase 6 architecture diagram and assemble runbooks. Poll deploy status with `tail -3 /tmp/deploy.log`.
+
+**Route file rule:** Next.js route files (`app/api/*/route.ts`) may only export HTTP handlers (`GET`, `POST`, etc.) and `config`. Never export helper functions or constants from route files — put them in `lib/`.
+
+**Multi-agent support:** if both a general agent and role-scoped agent were created, the template's `lib/constants.ts` should define an `AGENTS` map with per-agent paths and suggested questions. The chat sidebar picks the active agent from a selector.
+
+### Local mode (last resort only)
+
+Use only when STOP 1 recorded `Mode: local mode`. The app runs on the user's machine with the Next.js dev server. It is **local only, not shareable, stops when the terminal closes, and not hosted in Snowflake.** Needs Node 22+ (`node --version`).
+
+`lib/snowflake.ts` already supports local dev: with no SPCS token it reads `~/.snowflake/connections.toml` (connection chosen by `SNOWFLAKE_CONNECTION_NAME`, else the file's default) and passes it to the Node SDK pool. Pin the port with `-p 3000`, because a `PORT` env var otherwise overrides it.
+
+```bash
+cd {workdir}/app && npm install --include=dev --no-audit --no-fund > /tmp/npm.log 2>&1; echo EXIT $? >> /tmp/npm.log
+cd {workdir}/app && SNOWFLAKE_CONNECTION_NAME=<conn> nohup npm run dev -- -p 3000 > /tmp/dev.log 2>&1 &
 ```
 
-Deploy immediately after a successful build and verify yourself that the app loads at the returned URL and the chatbot answers.
+Poll `/tmp/dev.log` for `Ready in`, then open `http://localhost:3000`.
+
+**Authentication** (browser OAuth path verified with snowflake-sdk 3.4.0, Next.js 16, Node 26 on macOS; PAT/keypair not exercised in that test):
+- **PAT or keypair connection:** standard non-interactive SDK auth, so it should run unattended. Prefer it, and confirm with the first page load.
+- **Browser OAuth (`oauth_authorization_code` / `externalbrowser`):** the Node SDK runs the browser login on the first query, opening the user's default browser on the machine where the dev server runs, and caches the token in `~/Library/Caches/Snowflake/credential_cache_v1.json` (`client_store_temporary_credential = true`). Later queries and restarts reuse the cached token without a prompt until it expires. So: the dev server must run on the user's own desktop session, and the user completes the browser login once when the first page loads data. If a backgrounded start hangs on the first query, have the user run it themselves in the foreground: `! cd {workdir}/app && SNOWFLAKE_CONNECTION_NAME=<conn> npm run dev -- -p 3000`.
+- On the Snowflake runtime (no local desktop), local mode is not available.
+
+Record `App: local mode` (URL `http://localhost:3000`) in `### Phase 7` and in the final summary. Skip the App Runtime URL, `snow app deploy`, `snow app events`, and other deploy-only checks. The ladder starts at rung 2 (API SQL) and runs rungs 4-5 against `http://localhost:3000`.
+
+### Step 7.6: Verification ladder
+
+After deploy, climb this ladder and report the highest rung reached in the Phase 7 outputs:
+
+1. **Events check:** `snow app events` (no time window) shows `Ready` with no stack traces, and `DESCRIBE APPLICATION SERVICE` shows it running. Serverless has no event table, so use live logs only. (Hosted only; skipped in local mode.)
+2. **API SQL check:** each API route's SQL executes directly in Snowflake and returns the expected KPI values.
+3. **Agent smoke test:** each agent answers a sample question via `DATA_AGENT_RUN` (see `../build-ai-layer/references/ai-layer.md` § Agent Smoke Test).
+4. **Browser screenshot:** a browser snapshot shows tabs rendered and KPIs non-empty, with no console errors.
+5. **Chat verification:** the chat panel streams an answer with a chart in the browser.
+
+If rungs 4-5 are not possible (browser unavailable, per the spec's preflight results), say so and ask the user to load the URL and confirm: "The app is deployed at `<URL>`. I verified rungs 1-3 (events, API SQL, agent smoke test). Browser tools are unavailable, so I could not verify the UI renders correctly. Please open the URL and confirm the tabs, KPIs, and chat panel work." Never claim the app works without at least rung 3.
+
+**Which role the app uses:** `querySnowflake` runs with the service (owner) token, i.e. the owner role, which the policies treat as unmasked/all rows — so by default the UI shows **unmasked data**. When Governance ran, set the app's query role to `{DB}_ANALYST` (masked, all rows) so the UI demonstrates masking; `{DB}_ANALYST` already has the semantic view and agent grants from Phase 5. Alternatives: `callersRights: true` in `lib/snowflake.ts` so masking follows the viewer's role; a role-switcher between `{DB}_ANALYST` and `{DB}_ENGINEER`; or the Phase 2c demo proof query in the chat. Record the choice in the Phase 7 outputs.
 
 No separate stop here. The deployment result goes into the final review below.
 
 ### Final review
 
-Write `### Phase 7: Demo app` to the spec (Status, app URL, chatbot check result), then return to `demo-builder`. The orchestrator assembles the runbooks and presents the final review (STOP 3 of 3). When run standalone, present the URL and check result.
+Write `### Phase 7: Demo app` to the spec (Status, mode — hosted or `App: local mode` — compute (`serverless` or `managed compute pool` with the fallback reason), service name, app URL with the ~5-minute warm-up note or `http://localhost:3000`, query role, chatbot check result), then return to `demo-builder`. The orchestrator assembles the runbooks and presents the final review (STOP 3 of 3). When run standalone, present the URL and check result.
 
 ## Troubleshooting
 
@@ -94,6 +189,6 @@ Write `### Phase 7: Demo app` to the spec (Status, app URL, chatbot check result
 
 ## Output
 
-- Branded React app deployed to App Runtime (URL)
+- Branded React app hosted on Snowflake App Runtime, serverless by default (APPLICATION SERVICE on SPCS; URL responds ~5 min after deploy), or `App: local mode` on `http://localhost:3000`
 
 Next: return to `demo-builder` for the runbook and final review.

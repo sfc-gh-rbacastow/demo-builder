@@ -7,7 +7,7 @@
 - Facts: `GOLD.FACT_<EVENT>` (e.g. `GOLD.FACT_SALES`, `GOLD.FACT_INVENTORY_SNAPSHOT`)
 - Aggregates (optional): `GOLD.AGG_<GRAIN>_<SUBJECT>`, only if the semantic view needs them
 
-**Only if RAW→GOLD transforms:** source-shaped RAW tables, `RAW.<SOURCE_NAME>_<TABLE_NAME>`. Use the source systems below to name them; on the default path, use them only to make column names and values realistic.
+**Only if Full data pipeline:** source-shaped RAW tables, `RAW.<SOURCE_NAME>_<TABLE_NAME>`. Use the source systems below to name them; on the default path, use them only to make column names and values realistic.
 
 | Source System | Example Tables |
 |--------------|---------------|
@@ -178,3 +178,68 @@ Content sources (in priority order):
 3. AI-generated content grounded in real industry facts
 
 Each document should be 300-800 words with specific numbers, company names, and actionable insights.
+
+## Governance-aware columns (when Governance is selected at intake)
+
+When the Governance component is ticked, generate-data **must** include columns that give governance something to protect and filter. Never use real people's data.
+
+### PII columns (added to dimension tables, e.g. DIM_CUSTOMER)
+
+| Column | Type | Fake-data technique |
+|--------|------|---------------------|
+| FULL_NAME | VARCHAR | Random first + last from name arrays |
+| EMAIL | VARCHAR | `LOWER(first \|\| '.' \|\| last \|\| '@' \|\| domain)` where domain ∈ {company.com, partner.net, example.org} |
+| PHONE_NUMBER | VARCHAR | `'+1-' \|\| LPAD(ABS(HASH(id) % 10000000000)::VARCHAR, 10, '0')` formatted as `+1-NNN-NNN-NNNN` |
+| MAILING_ADDRESS | VARCHAR | `street_number \|\| ' ' \|\| street_name \|\| ', ' \|\| city \|\| ', ' \|\| state \|\| ' ' \|\| zip` |
+| DATE_OF_BIRTH | DATE | Random date between 1960-01-01 and 2005-12-31 |
+| SSN_LAST4 | VARCHAR | `LPAD(ABS(HASH(id, 'ssn') % 10000)::VARCHAR, 4, '0')` — never a full SSN |
+
+### Financial / sensitive columns (on fact tables)
+
+These likely already exist (COST, MARGIN, etc.). Ensure at least these are present on fact tables:
+- UNIT_COST / STANDARD_COST (NUMBER)
+- GROSS_MARGIN / NET_MARGIN (NUMBER)
+- GROSS_MARGIN_PCT / DISCOUNT_PCT (NUMBER)
+- WHOLESALE_PRICE / LIST_PRICE (NUMBER, if applicable)
+- CREDIT_LIMIT (NUMBER, on DIM_CUSTOMER if appropriate)
+
+### Row-filter dimension (REGION column)
+
+Add a `REGION` column to **every fact table** and to `DIM_CUSTOMER` (or the main dimension). Use 4-6 realistic regions:
+
+```sql
+-- Region values (pick from the customer's geography or use generic)
+'North America', 'Europe', 'Asia Pacific', 'Latin America', 'Middle East & Africa'
+```
+
+For dimension tables: assign each customer a home region.
+For fact tables: derive REGION from the customer's region via the FK, or assign directly if there is no customer FK.
+
+The governance phase uses REGION as the row-filter dimension. ENGINEER sees only 2-3 of the regions; ANALYST sees all.
+
+### Name arrays for fake PII
+
+```sql
+-- First names (50+)
+ARRAY_CONSTRUCT('James','Mary','John','Patricia','Robert','Jennifer','Michael','Linda',
+  'David','Elizabeth','William','Barbara','Richard','Susan','Joseph','Jessica',
+  'Thomas','Sarah','Charles','Karen','Christopher','Lisa','Daniel','Nancy',
+  'Matthew','Betty','Anthony','Margaret','Mark','Sandra','Donald','Ashley',
+  'Steven','Dorothy','Paul','Kimberly','Andrew','Emily','Joshua','Donna',
+  'Kenneth','Michelle','Kevin','Carol','Brian','Amanda','George','Melissa',
+  'Timothy','Deborah')
+
+-- Last names (50+)
+ARRAY_CONSTRUCT('Smith','Johnson','Williams','Brown','Jones','Garcia','Miller','Davis',
+  'Rodriguez','Martinez','Hernandez','Lopez','Gonzalez','Wilson','Anderson','Thomas',
+  'Taylor','Moore','Jackson','Martin','Lee','Perez','Thompson','White',
+  'Harris','Sanchez','Clark','Ramirez','Lewis','Robinson','Walker','Young',
+  'Allen','King','Wright','Scott','Torres','Nguyen','Hill','Flores',
+  'Green','Adams','Nelson','Baker','Hall','Rivera','Campbell','Mitchell',
+  'Carter','Roberts')
+
+-- Street names
+ARRAY_CONSTRUCT('Main St','Oak Ave','Maple Dr','Cedar Ln','Pine Rd','Elm St',
+  'Washington Blvd','Park Ave','Lake Dr','River Rd','Highland Ave','Sunset Blvd',
+  'Broadway','Industrial Pkwy','Commerce Dr','Technology Way')
+```

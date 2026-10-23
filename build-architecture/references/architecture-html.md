@@ -1,113 +1,161 @@
-# Architecture HTML Diagram Patterns
+# Architecture Diagram — Introspection-Based Layout
 
-## Overview
+## Purpose
 
-Create two self-contained HTML files per demo:
-1. `current-state-architecture.html` — Customer's fragmented current landscape
-2. `future-state-architecture.html` — Snowflake-powered future state
+Produce a single self-contained HTML file (`demo-architecture.html`) that shows every Snowflake object the demo created. Nothing client-specific: no current state, no future state, no pain points, no source systems, no marketing cards. The diagram is built from real objects via SHOW commands, not from the plan, so it cannot drift.
 
-Both are standalone HTML files (no external resources) with inline CSS and customer branding.
+## Layout
 
-## Template Reference
-
-Build from the layouts below. If the user has prior demo diagrams in their project folder, read them first to match the established visual style.
-
-## Design Structure
-
-### Current State Layout
 ```
-┌─────────────────────────────────────┐
-│  Header: Current State Architecture │
-│  Subtitle: <Customer Name>          │
-├─────────────────────────────────────┤
-│  Source Systems → Integration →     │
-│  Fragmented Data Platform →         │
-│  Consumption                        │
-├─────────────────────────────────────┤
-│  Pain Points (numbered list)        │
-├─────────────────────────────────────┤
-│  Stats Bar (key metrics)            │
-└─────────────────────────────────────┘
-```
-
-### Future State Layout
-```
-┌─────────────────────────────────────┐
-│  Header: Future State Architecture  │
-│  Subtitle: Powered by Snowflake     │
-├─────────────────────────────────────┤
-│  Source Systems (with "Stays" badges)│
-│  → Integration (Boomi stays +       │
-│    Snowflake connectors) →          │
-│  Snowflake Platform (unified) →     │
-│  Consumption                        │
-├─────────────────────────────────────┤
-│  "What Changes" summary             │
-├─────────────────────────────────────┤
-│  AI Use Cases (cards, all "Built")  │
-├─────────────────────────────────────┤
-│  Stats Bar                          │
-└─────────────────────────────────────┘
+┌──────────────────── Account-level objects ────────────────────┐
+│  Warehouse: <WH>                                              │
+│  SYSADMIN ─┬─ <DB>_ANALYST   (gets <S>_R)                     │
+│            ├─ <DB>_ENGINEER  (gets <S>_RW)                    │
+│            └─ owner role     (gets <S>_DDL, owns objects)     │
+│  Snowflake App Runtime - Application Service, serverless      │
+│    (Snowpark Container Services): <SERVICE>, URL,             │
+│    queries as <DB>_ANALYST                                    │
+│    (local mode: "Local dev server (not deployed)")            │
+│                                                               │
+│  ┌──────────── DATABASE: <DB> ────────────────────────────┐   │
+│  │                                                        │   │
+│  │  ┌─── RAW ───┐  ┌─ SILVER ─┐  ┌──── GOLD ────┐       │   │
+│  │  │ tables    │─►│ DTs      │─►│ DTs / tables │       │   │
+│  │  │ db roles  │  │ db roles │  │ db roles     │       │   │
+│  │  └───────────┘  └──────────┘  └──────────────┘       │   │
+│  │                                                        │   │
+│  │  ┌ ANALYTICS ┐  ┌─ ML ─────┐  ┌ GOVERNANCE ──┐       │   │
+│  │  │ SV, agent │  │ models   │  │ tags, masks  │       │   │
+│  │  │ search svc│  │ procs    │  │ RAP, mapping │       │   │
+│  │  │ db roles  │  │ db roles │  │ db roles     │       │   │
+│  │  └───────────┘  └──────────┘  └──────────────┘       │   │
+│  │                                                        │   │
+│  │  ┌─ PUBLIC ──┐                                         │   │
+│  │  │ ARTIFACTS │                                         │   │
+│  │  └───────────┘                                         │   │
+│  └────────────────────────────────────────────────────────┘   │
+└───────────────────────────────────────────────────────────────┘
 ```
 
-Data layers inside the Snowflake Platform box must match what was built:
-- Default path: GOLD (+ ANALYTICS for the semantic view, search docs and agents). Do not draw RAW, SILVER or Dynamic Tables.
-- RAW→GOLD transforms ticked: RAW → (SILVER, if ticked) → GOLD via Dynamic Tables, then ANALYTICS.
-- Add ML only if the ML pipeline was built.
+Only draw schemas and objects that exist. Omit any schema box that wasn't created.
 
-## Branding
+## Relationship lines
 
-Use customer's brand colors:
+Draw lines (CSS borders or SVG) for these connections:
+
+| From | To | Label / style |
+|---|---|---|
+| RAW tables | SILVER DTs | "DT flow" (only if pipeline) |
+| SILVER DTs | GOLD DTs | "DT flow" (only if pipeline) |
+| Semantic view | GOLD tables/DTs | "queries" |
+| Agent(s) | Semantic view | "cortex_analyst" |
+| Agent(s) | Search service | "cortex_search" (if search ON) |
+| React app | Agent(s) | "SSE /api/agent" |
+| Masking policies | Tagged schemas | "tag-based masking" (if governance) |
+| Row access policy | Tables with filter | "row filter" (if governance) |
+| Functional roles | Database roles | hierarchy arrows |
+
+## Introspection queries
+
+Run these SHOW commands to discover real objects (do not rely on the spec alone):
+
+```sql
+SHOW SCHEMAS IN DATABASE <DB>;
+SHOW TABLES IN SCHEMA <DB>.<SCHEMA>;           -- for each schema
+SHOW DYNAMIC TABLES IN SCHEMA <DB>.<SCHEMA>;   -- for each schema
+SHOW VIEWS IN SCHEMA <DB>.<SCHEMA>;            -- for each schema
+SHOW SEMANTIC VIEWS IN SCHEMA <DB>.<SCHEMA>;   -- ANALYTICS
+SHOW CORTEX SEARCH SERVICES IN SCHEMA <DB>.<SCHEMA>;  -- ANALYTICS
+SHOW AGENTS IN SCHEMA <DB>.<SCHEMA>;           -- ANALYTICS
+SHOW STAGES IN SCHEMA <DB>.PUBLIC;
+SHOW TAGS IN SCHEMA <DB>.GOVERNANCE;           -- if GOVERNANCE exists
+SHOW MASKING POLICIES IN SCHEMA <DB>.GOVERNANCE;
+SHOW ROW ACCESS POLICIES IN SCHEMA <DB>.GOVERNANCE;
+SHOW DATABASE ROLES IN DATABASE <DB>;
+SHOW ROLES LIKE '<DB>_%';                      -- the two functional roles
+SHOW GRANTS OF ROLE <DB>_ANALYST;              -- confirm grantee is SYSADMIN (not ENGINEER)
+SHOW WAREHOUSES LIKE '<WH>';
+SHOW APPLICATION SERVICES LIKE '<SERVICE>' IN SCHEMA <APP_DB>.<APP_SCHEMA>;  -- if hosted: name, compute_pool, url (app.yml database/schema)
+```
+
+For long lists, group them: e.g. "GOLD: 12 tables (DIM_CUSTOMER, DIM_PRODUCT, …)" with names listed smaller.
+
+## HTML rules
+
+- **Self-contained:** all CSS inline in a `<style>` block. No external stylesheets, no web fonts, no CDN links, no images, no JavaScript.
+- **Layout:** CSS Grid or Flexbox. Readable at 1200px and up.
+- **Schema boxes:** rounded-corner cards inside the database container. Each lists its object types with counts and names.
+- **Account-level objects:** positioned outside (above or around) the database box.
+- **Relationship lines:** use CSS borders, pseudo-elements, or inline SVG. Keep them readable — avoid a spaghetti of crossing lines.
+
+### Snowflake Corporate 2024 style (mandatory)
+
+The diagram uses the official Snowflake brand palette — **never customer brand colors.** Only these hex values may appear in the HTML:
+
 ```css
 :root {
-  --brand-primary: #<PRIMARY>;    /* e.g., brand red #C8102E */
-  --brand-dark: #<DARK>;          /* e.g., brand navy #1B365D */
-  --brand-accent: #<ACCENT>;      /* e.g., brand gold #B5985A */
+  /* Primary palette — use these for almost everything */
+  --sf-blue: #29B5E8;       /* primary: header band, accent bars, DB box border */
+  --sf-midnight: #000000;   /* titles */
+  --sf-mid-blue: #11567F;   /* section headers, schema box headers */
+  --sf-gray: #5B5B5B;       /* subheads, body copy, object lists */
+  --sf-bg: #FFFFFF;          /* background */
+  --sf-panel: #F4F5F7;      /* light neutral panel fill */
+
+  /* Secondary — very sparingly, for meaning only */
+  --sf-star-blue: #75CDD7;  /* e.g. search service badge */
+  --sf-orange: #FF9F36;     /* e.g. ML objects */
+  --sf-pink: #D45B90;       /* e.g. governance objects */
+  --sf-purple: #7D44CF;     /* e.g. app objects */
 }
 ```
 
-Font: Lato (import from Google Fonts is OK for local HTML files, or use system fonts).
+No other colors. No `rgba()` except for shadows (use `rgba(0,0,0,0.06)` or similar). The verification gate checks this.
 
-## Content Guidelines
+### Typography
 
-### Source Systems
-- List EVERY source system in the demo spec (`## Architecture`, or the Phase 1 research brief)
-- Use correct system names and descriptions
-- For EDI: Use document type codes (850, 855, 870, 876), NOT "EDI Partners"
-- Include logos/icons where possible
+**Font:** `font-family: Arial, Helvetica, sans-serif;` only. No web fonts.
 
-### Pain Points (Current State)
-- 5-7 specific, quantifiable pain points
-- Reference actual customer challenges from discovery docs
-- Example: "4 fragmented data stores with no single source of truth"
-- Example: "Manual demand planning with spreadsheet-based overrides"
+| Element | Style |
+|---|---|
+| Diagram title | Arial Bold, ALL CAPS, large (~28-32px for screen), white text on a `--sf-blue` band |
+| Subtitle | Arial Bold, ~14-16px, white, on the same blue band |
+| Section headers (account-level) | Arial Bold, ALL CAPS, `--sf-mid-blue` |
+| Schema box headers | Arial Bold, ALL CAPS, white text on `--sf-mid-blue` background |
+| Box titles (DB name) | Arial Bold, ~18-20px, `--sf-midnight`, with a thin `--sf-blue` left border |
+| Body / object lists | Arial, `--sf-gray`, ~12-13px |
+| Counts / badges | Arial Bold, ~10-11px |
+| Footer | `© 2026 Snowflake Inc. All Rights Reserved` — Arial, small (~11px), `--sf-gray` |
 
-### What Changes (Future State)
-- Clearly state what Snowflake replaces vs. what stays
-- Use "Stays" badges on source systems that don't change
-- Highlight what was actually built in the demo
+### Header and footer
 
-### AI Use Cases (Future State)
-- 4-6 cards showing AI capabilities
-- Mark all as "Built" if they're in the demo
-- Examples: ML Demand Forecasting, NL Analytics, Governed Data Access, Market Intelligence Search
+- **Header:** a full-width `--sf-blue` band with `<DB> DEMO ARCHITECTURE` in white bold ALL CAPS, and a subtitle line with the generation date.
+- **Footer:** `© 2026 Snowflake Inc. All Rights Reserved` in small `--sf-gray` text, centered. A text label is fine — no logo asset needed for offline use.
 
-### Stats Bar
-Current state: Focus on fragmentation and manual processes
-Future state: Focus on unification and AI capabilities
+## Object display
 
-## HTML Rules
-- Self-contained: All CSS inline, no external stylesheets (except Google Fonts)
-- No JavaScript required (pure CSS layout)
-- Use CSS Grid for the main layout
-- Responsive: Should look good at 1200px+ width
-- Pain point badges with hover tooltips
-- Node cards with icons, names, and detail text
+For each schema box, list objects grouped by type:
 
-## Important: Only Include What You Know
-Do NOT fabricate internal data flows or processing steps you haven't confirmed from customer documents. If you only know the 4 source systems, show 4 source system boxes — don't invent a RAW→Processing→Analytics internal grid. Keep it honest. Simple and accurate beats detailed and wrong.
+| Object type | Display |
+|---|---|
+| Tables | count + names (small text) |
+| Dynamic Tables | count + names, with "DT" badge |
+| Views | count + names |
+| Semantic views | name |
+| Cortex Search services | name |
+| Cortex Agents | name(s) |
+| Stages | name (e.g. `ARTIFACTS`) |
+| Tags | names (PII_TYPE, SENSITIVITY, ROW_FILTER_KEY) |
+| Masking policies | names |
+| Row access policies | names |
+| Mapping tables | name (ROW_ACCESS_MAPPING) |
+| Database roles | per schema, drawn as the hierarchy `<S>_R → <S>_RW → <S>_DDL` |
 
-## Product Naming
-- "Snowflake CoWork" (NOT "Snowflake Intelligence") for natural language analytics
-- "CoCo (Cortex Code)" for AI-powered development IDE — include in both AI/ML platform section and consumption layer
-- Cortex Agent, Cortex Search, Cortex Analyst — use full product names
+For account-level objects outside the DB box:
+
+| Object type | Display |
+|---|---|
+| Warehouse | name + size |
+| Functional roles | two side-by-side roles, each with its own arrow to SYSADMIN (no arrow between them): `<DB>_ANALYST` → `_R` roles, `<DB>_ENGINEER` → `_RW` roles; owner role → `_DDL` roles |
+| React app (hosted) | box in the account-level area, outside the database layer. Serverless (default): labelled **Snowflake App Runtime - Application Service, serverless (Snowpark Container Services)**. Fallback: labelled **Snowflake App Runtime - Application Service (Snowpark Container Services)** plus the compute pool from `SHOW APPLICATION SERVICES` (`compute_pool`; if empty, "Snowflake-managed compute pool"). Both show the service name (e.g. `<CUSTOMER_UPPER>_APP`), the `url`, and "queries as `<DB>_ANALYST`" |
+| React app (local mode) | box labelled **Local dev server (not deployed)** with `http://localhost:3000`, outside the Snowflake account area |

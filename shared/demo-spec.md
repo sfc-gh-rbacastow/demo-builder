@@ -21,29 +21,40 @@ Rules:
 - Data size: small | medium | large | {rows}
 - History: {3} years
 - Key source systems: {list} | from research
-- Components (ticked):
+- Build components (ticked):
   - [x] Company research
-  - [x] Cortex Search
+  - [ ] Cortex Search
   - [x] Role-scoped agent (1)
   - [x] Architecture diagrams
   - [x] React app
+- Data & governance (ticked):
+  - [x] Standard RBAC
+  - [x] Governance (tags, masking, row access)
+  - [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables)
   - [ ] ML pipeline
-  - [ ] RAW→GOLD transforms
-  - [ ] SILVER layer
-  - [ ] PII masking
-- Test tier: full | core
+  - [x] Full data-test suite
 - Search doc types: {policies, reports, ...}
 
 ## Environment
 - Database: {CUSTOMER}_DEMO
-- Schemas: GOLD, ANALYTICS[, RAW][, SILVER][, ML]
+- Schemas: GOLD, ANALYTICS[, RAW, SILVER][, ML]
 - Warehouse: {CUSTOMER}_WH (MEDIUM)
-- Analyst role: {CUSTOMER}_ANALYST
+- Access roles (if Standard RBAC): {DB}.<SCHEMA>_R / _RW / _DDL per data schema
+- Functional roles (if Standard RBAC): {DB}_ANALYST (_R), {DB}_ENGINEER (_RW), each → SYSADMIN only (never granted to each other)
+- Owner role: {OWNER_ROLE} (role running the build; holds _DDL, owns objects, applies tags/policies)
+- Governance schema (if Governance): {DB}.GOVERNANCE
 - Connection: {connection name}
+- Owner role: {OWNER_ROLE} (CURRENT_ROLE() at build start; owns objects, holds _DDL)
 - Workdir: {path}
 - SQL log: {workdir}/{customer}_sql_log.sql
 - Runtime: local | snowflake
-- Artifact stage: @{CUSTOMER}_DEMO.PUBLIC.ARTIFACTS | n/a (local)
+- Artifact stage: @{CUSTOMER}_DEMO.PUBLIC.ARTIFACTS
+- Preflight:
+  - snow CLI (React app ON only): pass | fail | skipped — authenticator {authenticator}
+  - Role: {ROLE} (sufficient | insufficient)
+  - Node: v{X} | unavailable
+  - Browser: available | unavailable
+  - Web search: available | unavailable
 
 ## Branding
 - Colors: {#hex, #hex} | pending-research
@@ -51,19 +62,27 @@ Rules:
 - Tone / tagline: {text} | none
 
 ## App
+- Mode: hosted (Snowflake App Runtime — APPLICATION SERVICE on SPCS) | local mode (Next.js dev server on http://localhost:3000; not deployed)
+- Service: {CUSTOMER}_APP (hosted) | n/a (local)
+- Compute: serverless (default) | managed compute pool (fallback: {reason}) | n/a (local). Write-once: changing it means drop and recreate the service.
+- URL: {app URL, responds ~5 min after deploy} | http://localhost:3000 (local)
+- Query role: {DB}_ANALYST
 - Title: {Company} Demo
-- Template: build-demo-app/assets/app-template
+- Template: build-demo-app/assets/app-template.md (unpack with unpack_template.py)
 - Tabs: Chat, Dashboard[, ...]
-
-## Architecture
-- Current-state source systems: {list} | from research
-- Include future state: yes
 
 ## Personas & questions
 - Audience: {Analyst, Executive}
 - Role-scoped agent persona: {persona}
 - Must-answer questions:
   1. {question} | derived in Phase 5
+
+## Story signals
+Deliberate patterns baked into the generated data. Each signal has a table/column, a generation mechanism, and an expected test value. Require 3-4 signals; assert each in data tests. These seed VQRs and agent sample questions.
+
+| Signal | Table.Column | Generation mechanism | Expected test result |
+|---|---|---|---|
+| {e.g. Competitor launch eroding region X} | {FACT.REGION + PRODUCT} | {multiplier or filter} | {Region X share drops from Y% to Z%} |
 
 ## Phase outputs
 
@@ -75,12 +94,14 @@ Rules:
 
 ### Phase 1: Research & discovery
 ### Phase 2: Data generation
+### Phase 2b: Standard RBAC
+### Phase 2c: Governance
 ### Phase 3: Transform & govern
 ### Phase 4: ML
 ### Phase 5a: Search docs
 ### Phase 5: AI layer
-### Phase 6: Architecture diagrams
 ### Phase 7: Demo app
+### Phase 6: Architecture diagram
 ```
 
 Each `### Phase N` subsection uses the same four lines: `Status`, `Objects` (fully qualified names), `Files` (paths), `Notes`.
