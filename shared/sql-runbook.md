@@ -17,7 +17,7 @@ Every phase header in the SQL log must include start and end timestamps for run-
 Every phase gets this format. The main session writes both the start and end lines.
 
 1. **`{customer}_demo_setup.sql`** — every CREATE, INSERT, CALL in execution order with section headers. Safe to re-run from scratch.
-2. **`{customer}_demo_teardown.sql`** — DROP statements in reverse dependency order. Uncommented and ready to run.
+2. **`{customer}_demo_teardown.sql`** — DROP statements in reverse dependency order. Uncommented and ready to run. Run it through `teardown-demo/SKILL.md` (inventory, confirmation, verification), not by hand.
 
 For the BYO path, the setup runbook contains only Phase 5+ objects, and the teardown **must not** drop the user's existing databases. Drop only objects the demo created (agents, search services, semantic views, any demo schema, and the Phase 2b functional and database roles).
 
@@ -73,6 +73,9 @@ Include every executed statement verbatim, with comments noting what each block 
 -- Generated: {date}
 -- WARNING: This will permanently delete demo objects!
 -- =============================================
+
+-- App service (if Phase 7 ran hosted). Drop the service only, never USER$<USERNAME>.
+DROP APPLICATION SERVICE IF EXISTS USER$<USERNAME>.PUBLIC.{customer_upper}_APP;
 
 -- Agents
 DROP AGENT IF EXISTS {db}.{schema}.{company}_AGENT;

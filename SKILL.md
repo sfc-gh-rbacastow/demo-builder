@@ -1,6 +1,6 @@
 ---
 name: demo-builder
-description: "Build end-to-end Snowflake demo environments for SE customer engagements, either from scratch (company research, synthetic data generated directly into GOLD, optional full data pipeline RAW → SILVER → GOLD via Dynamic Tables, governance) or on top of existing customer databases (bring your own data). Produces semantic views, Cortex Search, Cortex Agents, and a branded React app on Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, building a demo on existing databases, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo, demo on my database, bring your own data demo."
+description: "Build end-to-end Snowflake demo environments for SE customer engagements, either from scratch (company research, synthetic data generated directly into GOLD, optional full data pipeline RAW → SILVER → GOLD via Dynamic Tables, governance) or on top of existing customer databases (bring your own data). Produces semantic views, Cortex Search, Cortex Agents, and a branded React app on Snowflake App Runtime. Use when: building a new customer demo, creating demo data, scaffolding a demo environment, building a demo on existing databases, rolling out a customer proof-of-concept. Triggers: demo-builder, build demo, create demo, new demo, customer demo, roll out demo, scaffold demo, demo for customer, SE demo, demo on my database, bring your own data demo, tear down the demo, clean up demo, delete demo, demo teardown."
 ---
 
 # Demo Builder
@@ -12,6 +12,7 @@ Build production-quality Snowflake demo environments for SE customer engagements
 - SE needs a realistic, branded demo environment for a named customer or prospect
 - User has existing Snowflake database(s) and wants a semantic view, agents, and app built on them
 - User wants a reproducible setup/teardown runbook for a demo
+- User wants to tear down or clean up a demo that demo-builder built (route straight to `teardown-demo/SKILL.md`; skip intake)
 
 Not for: a standalone semantic view or agent on production data with no demo context (use the bundled semantic-view / cortex-agent skills).
 
@@ -31,6 +32,7 @@ Each phase is its own skill, run sequentially in the main session. No background
 | 5 | `build-ai-layer/SKILL.md` | always; includes search docs + service (STOP 2) |
 | 7 | `build-demo-app/SKILL.md` | if React app |
 | 6 | `build-architecture/SKILL.md` | if Architecture diagrams; runs after all objects exist |
+| T | `teardown-demo/SKILL.md` | on demand only ("tear down / clean up the demo"); never part of a build |
 
 Orchestration rule: before each phase, check that its `Requires:` line is satisfied by the spec. If anything is missing, stop and report it. Never pass context through conversation memory: phases read and write the spec.
 
@@ -153,3 +155,7 @@ Scratch produces every item selected at intake; BYO produces 5-12.
 12. `{customer}_demo_teardown.sql`
 
 The demo spec at `{workdir}/{customer}_demo_spec.md` records everything and lets any phase be re-run alone.
+
+## Teardown
+
+When the user asks to tear down, clean up or delete a demo, skip intake and run `teardown-demo/SKILL.md`. It reads the spec and `{customer}_demo_teardown.sql`, inventories what still exists, shows the drop list and asks for explicit confirmation (its only stop), drops in dependency order, verifies and reports leftovers. It never drops objects the demo did not create, and on BYO never the user's databases. The final summary of every build names this: "To remove everything later, say *tear down the {customer} demo*."

@@ -1,7 +1,7 @@
 skill_name: "demo-builder"
 skill_type: "internal"
 promotion_stage: "draft"     # move to "review" with 1+ tester -> publishes to Skills Catalog
-version: "1.0.0"
+version: "1.1.0"
 authors:
   - "sfc-gh-rbacastow"
 submitter: "Ryan Bacastow"
@@ -20,7 +20,8 @@ evidence_links: []
 
 notes: |
   Thin orchestrator with one child skill per phase: research-company (1), generate-data (2),
-  build-rbac (2b, standard RBAC), transform-govern (3), build-ml (4), build-ai-layer (5), build-architecture (6), build-demo-app (7).
+  build-rbac (2b, standard RBAC), transform-govern (3), build-ml (4), build-ai-layer (5), build-architecture (6), build-demo-app (7),
+  teardown-demo (T, on demand: confirmed, dependency-ordered drop of demo-created objects only).
   Shared files in shared/: demo-spec.md (markdown handoff spec), conventions.md, sql-runbook.md,
   data-testing.md, byo-introspection.md.
   Two entry paths: build from scratch (synthetic data) or bring your own gold-layer databases.
