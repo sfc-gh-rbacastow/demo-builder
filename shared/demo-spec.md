@@ -102,6 +102,7 @@ Deliberate patterns baked into the generated data. Each signal has a table/colum
 ### Phase 5: AI layer
 ### Phase 7: Demo app
 ### Phase 6: Architecture diagram
+### Phase T: Teardown (only after a teardown run)
 ```
 
 Each `### Phase N` subsection uses the same four lines: `Status`, `Objects` (fully qualified names), `Files` (paths), `Notes`.

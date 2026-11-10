@@ -100,3 +100,9 @@ Do not retry more than once. Do not silently continue past a failed verification
 ### 7. Final summary must state UI verification level (if Phase 7 ran)
 
 The final summary must state which rung of the app verification ladder (`build-demo-app/SKILL.md` § Step 7.6) was reached. Never claim the app works without verifying at least rung 3 (agent smoke test). If the browser is unavailable, say so and ask the user to confirm.
+
+### 7. Teardown (Phase T)
+
+After `teardown-demo` runs, re-run its inventory (`teardown-demo/references/teardown-patterns.md` § Inventory). Every object on the confirmed drop list must return zero rows. Any survivor is a leftover: report it with the blocking error and fix. Objects marked `kept (not created by demo)` must still exist; if one is gone, stop and tell the user.
+
+The teardown runbook must also include `DROP APPLICATION SERVICE` when `## App` Mode is hosted.
