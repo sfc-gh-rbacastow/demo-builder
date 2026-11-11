@@ -183,15 +183,20 @@ PUT file://{workdir}/app.zip @<DB>.PUBLIC.ARTIFACTS/app/ AUTO_COMPRESS=FALSE OVE
 
 Then run `LIST @<DB>.PUBLIC.ARTIFACTS;` and include the stage paths in the final summary.
 
-Present in one message. **First line and last line:** the app URL with the warm-up note ("allow about 5 minutes after deploy for the URL to respond"), or, if Phase 7 ran in local mode, `App: local mode` with `http://localhost:3000` and its limits (local only, not shareable, stops when the terminal closes, not hosted in Snowflake). Repeat it exactly at the end so it's the last thing the user sees.
+Present in one message. **First line:** the app URL with the warm-up note ("allow about 5 minutes after deploy for the URL to respond"), or, if Phase 7 ran in local mode, `App: local mode` with `http://localhost:3000` and its limits (local only, not shareable, stops when the terminal closes, not hosted in Snowflake).
 
-**Agent links:** get `<org>` and `<account>` from `SELECT LOWER(CURRENT_ORGANIZATION_NAME()), LOWER(CURRENT_ACCOUNT_NAME());` and list each agent with:
+**Agent links** (used in the Links block): get `<org>` and `<account>` from `SELECT LOWER(CURRENT_ORGANIZATION_NAME()), LOWER(CURRENT_ACCOUNT_NAME());` and list each agent with:
 - Snowsight Agents: `https://app.snowflake.com/<org>/<account>/#/agents`, then select `<AGENT_NAME>` (AI & ML > Agents)
 - Snowflake CoWork: `https://ai.snowflake.com/<org>/<account>#/ai`, then pick `<agent display name>` in the agent selector
 
 These two page URLs are confirmed; per-agent deep links are not, so give the click path rather than inventing one. To share one agent directly, open it in Snowsight and use **Preview in Snowflake CoWork**, then copy that URL. On a private-connectivity account, CoWork is at `https://si-<org>-<account>.privatelink.snowflakecomputing.com` instead.
 
-Between the first and last lines: the chatbot check, the agent links, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases. Then show built vs plan: tables, metrics, VQRs, agents and pages, with each deviation and why. On speed run, show the drafted plan here. Offer adjustments (for example: add questions, rename an agent, change a page).
+Then: the chatbot check, the stage listing (if hosted), and any failed or defaulted phases. Then show built vs plan: tables, metrics, VQRs, agents and pages, with each deviation and why. On speed run, show the drafted plan here. Offer adjustments (for example: add questions, rename an agent, change a page).
+
+**End with one `Links` block**, the last thing in the message, listing together:
+- **App:** the app URL with the warm-up note, or `App: local mode` with `http://localhost:3000` (omit if React app was off)
+- **Agents:** for each agent, its Snowsight and Snowflake CoWork links as above
+- **Files:** spec, setup SQL, teardown SQL, architecture diagram, research brief, test queries, as clickable absolute `file://` paths on `local`, or `@<DB>.PUBLIC.ARTIFACTS/...` stage paths on `snowflake`. Skip any file that wasn't produced.
 
 ## Output
 
