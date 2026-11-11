@@ -14,7 +14,7 @@ Standalone: point me at a demo spec .md.
 
 ## GOLD build rule (mutually exclusive paths)
 
-- **Default, GOLD-direct (pipeline OFF):** generate-data creates and loads the GOLD tables directly. transform-govern skips 3.1-3.2 and runs GOLD tests.
+- **Default, GOLD-direct (pipeline OFF):** generate-data creates and loads the GOLD tables directly as plain tables (CREATE TABLE / CREATE TABLE AS), **never Dynamic Tables**. transform-govern skips 3.1-3.2 and runs GOLD tests.
 - **Full data pipeline ON (RAW→SILVER→GOLD):** generate-data creates ONLY RAW and SILVER schemas and must NOT create, pre-create or load any GOLD table. transform-govern builds SILVER Dynamic Tables (cleaning: dedup, NULL handling, casts, derived columns) in 3.1, then GOLD Dynamic Tables in 3.2.
 
 **Goal:** Create the database and realistic synthetic data. By default the data is generated directly into GOLD tables. Only when **Full data pipeline** is ticked at intake does it land in RAW first.
@@ -49,7 +49,7 @@ These columns are generated alongside the standard columns in Steps 2.2-2.3 — 
 
 ### Step 2.2: Design tables
 
-**Default path (pipeline OFF):** design the GOLD model directly. These are the tables the semantic view and agents will query.
+**Default path (pipeline OFF):** design the GOLD model directly. Every GOLD table is a plain table (CREATE TABLE + INSERT, or CREATE TABLE AS); never use `CREATE DYNAMIC TABLE` on this path. These are the tables the semantic view and agents will query.
 - Dimensions: `GOLD.DIM_<ENTITY>` (e.g. `GOLD.DIM_CUSTOMER`, `GOLD.DIM_PRODUCT`, `GOLD.DIM_DATE`)
 - Facts: `GOLD.FACT_<PROCESS>` (e.g. `GOLD.FACT_SALES`, `GOLD.FACT_ORDERS`), including the computed metrics (margins, net revenue, rates) as columns
 - Aggregates: weekly/monthly rollups only if the semantic view needs them

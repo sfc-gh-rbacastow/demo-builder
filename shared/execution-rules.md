@@ -85,3 +85,4 @@ After a failure, change the SQL (or the object it depends on) before retrying. R
 - **Qualify every column with a table alias in any join** (`f.FUND_ID`, not `FUND_ID`), in SELECT, WHERE, GROUP BY and ON. Unqualified shared keys cause "ambiguous column name".
 - **Every Dynamic Table must select from a real base table** (RAW or SILVER, or another DT built on one). A DT over only `GENERATOR`, `VALUES` or literals fails with "Dynamic Tables must have at least one base table".
 - **Seed, lookup or generator-only data uses `CREATE TABLE ... AS SELECT`**, never a Dynamic Table.
+- **GOLD-only builds (Full data pipeline OFF): every GOLD table is a plain `CREATE TABLE` / `CREATE TABLE AS`, never a Dynamic Table.** Dynamic Tables are used only when the full RAW→SILVER→GOLD pipeline is on and they read from SILVER/RAW.
