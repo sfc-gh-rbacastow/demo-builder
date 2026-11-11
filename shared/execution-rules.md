@@ -11,6 +11,8 @@ Any SQL over ~5 KB (semantic views, governance scripts, large data generation, a
 
 Never paste large SQL inline into `sql_execute`. The token cost is enormous and iteration is slow.
 
+**Speed run:** run SQL inline; file-first only for one statement over ~50 KB (see `SKILL.md` § Speed run).
+
 **The ARTIFACTS stage is created in Phase 0 on every runtime** (not just snowflake) because file-first execution needs it. The DB must exist first, so Phase 2.1 (CREATE DATABASE) runs inline, then the stage is created immediately after.
 
 **Setup and teardown assembly:** `{customer}_demo_setup.sql` is the concatenation of the per-phase SQL files in order. The SQL log is the same thing. This replaces manual per-statement logging.
@@ -27,7 +29,7 @@ After every INSERT, immediately run:
 ```sql
 SELECT COUNT(*) FROM <table>;
 ```
-If the count is 0 or doesn't match expectations, **stop and fix before the next dependent INSERT**. Never batch dimension and fact inserts without per-table counts.
+If the count is 0 or doesn't match expectations, **stop and fix before the next dependent INSERT**. Speed run: one `UNION ALL` count after the dims and one after the facts. Never batch dimension and fact inserts without per-table counts.
 
 **Why:** A silent 0-row INSERT (from a legal but wrong join pattern) can cascade through every downstream fact table, producing a demo with no data and no error.
 

@@ -1,5 +1,7 @@
 # Phase Verification Gates
 
+**Speed run:** run only an object-existence check per phase and skip the redo loop (see `SKILL.md` § Speed run).
+
 Run after every phase completes. On failure, mark the phase `failed` in its `### Phase N` subsection, redo it once, and if the retry also fails, stop and tell the user exactly what failed and why.
 
 ## Checks

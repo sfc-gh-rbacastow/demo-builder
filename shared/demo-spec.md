@@ -5,6 +5,7 @@ Every demo-builder run keeps its state in one markdown file: `{workdir}/{custome
 Rules:
 - No phase relies on conversation memory. Everything a later phase needs is written here.
 - A phase appends or replaces only its own subsection.
+- Every phase reads `Speed run`. When it is `on`, apply `SKILL.md` § Speed run.
 - A value that is missing is taken from `conventions.md` and noted as "defaulted" in that phase's outputs. Phases never stop to ask for it.
 - `pending-research` marks a value that waits for the research brief. Whoever reads it after the brief lands fills it in; otherwise use the default.
 
@@ -14,6 +15,7 @@ Rules:
 # Demo Spec: {Company}
 
 ## Intake
+- Speed run: off | on
 - Company: {Company}
 - Path: scratch | byo
 - Source databases (BYO): {DB1, DB2} | n/a

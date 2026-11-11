@@ -36,11 +36,11 @@ Each phase is its own skill, run sequentially in the main session. No background
 
 Orchestration rule: before each phase, check that its `Requires:` line is satisfied by the spec. If anything is missing, stop and report it. Never pass context through conversation memory: phases read and write the spec.
 
-After every phase, run the verification gate (`shared/verification.md`). On failure: mark the phase failed in its `### Phase N` subsection, redo it once inline, re-verify; if it still fails, stop and tell the user exactly what failed and why.
+After every phase, run the verification gate (`shared/verification.md`). On failure: mark the phase failed in its `### Phase N` subsection, redo it once inline, re-verify; if it still fails, stop and tell the user exactly what failed and why. Speed run shrinks the gates (see § Speed run).
 
 ## Execution Rules
 
-All phases follow `shared/execution-rules.md`: file-first execution for large SQL (write → PUT → EXECUTE IMMEDIATE FROM), no heredocs, row-count assertions after every INSERT, real-clock timestamps, background execution for long commands, parenthesized mixed AND/OR. Read it before starting.
+All phases follow `shared/execution-rules.md`: file-first execution for large SQL (write → PUT → EXECUTE IMMEDIATE FROM), no heredocs, row-count assertions after every INSERT, real-clock timestamps, background execution for long commands, parenthesized mixed AND/OR. Read it before starting. Speed run relaxes some of these (see § Speed run).
 
 ## Phase Timing
 
@@ -50,19 +50,20 @@ Log a start and end timestamp for every phase in the SQL log header. Timestamps 
 
 All inputs are gathered here. No later phase asks the user for anything except the Phase 5 semantic-view/agents approval (STOP 2). The preflight snow CLI connection question (React app ON, browser-login or failing connection; `shared/templates/preflight.md` check 1) is part of STOP 1.
 
-Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. Use at most two `ask_user_question` calls:
+Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. If the user says "speed run", "quick" or "fast", set Speed run on without asking. Use at most two `ask_user_question` calls:
 
 **Never merge or collapse options to fit the 6-option-per-question limit.** The split below is intentional; if a new component is added, move it to the question with fewer options or add a third question.
 
 **(a) Main form** — one `ask_user_question` call with up to 4 questions:
-1. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
-2. **Build components** (multiSelect; [x] = default ON): [x] Company research · [ ] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app
-3. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [x] Governance (tags, masking, row access; requires RBAC) · [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables) · [ ] ML pipeline · [x] Full data-test suite (untick for core)
-4. **Focus** (only if the company has multiple business units): default = primary division
+1. **Speed run:** Off — full build with tests [default] | On — fastest build, skips most tests and checks (see § Speed run)
+2. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
+3. **Build components** (multiSelect; [x] = default ON): [x] Company research · [ ] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app
+4. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [x] Governance (tags, masking, row access; requires RBAC) · [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables) · [ ] ML pipeline · [x] Full data-test suite (untick for core)
+**Focus** (only if the company has multiple business units; default = primary division) is asked in the (b) call, or alone in a second call on "defaults" or speed run.
 
 If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note it in the spec echo: "Governance requires RBAC — Standard RBAC auto-selected."
 
-**(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, data size (scratch; default medium), workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline.
+**(b) Optional details form** (skip on "defaults" and on speed run; every field pre-filled with its default): database name, warehouse size, data size (scratch; default medium), workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline.
 
 **Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, architecture diagram HTML, and the app source (zipped) plus the deployed app URL.
 
@@ -80,6 +81,21 @@ CREATE STAGE IF NOT EXISTS <DB>.PUBLIC.ARTIFACTS
 The DB must exist first, so on scratch this runs after Phase 2.1 (CREATE DATABASE), not here. On BYO the DB already exists, so create the stage now. Log it under `-- Phase 0: Environment setup` in the SQL log with real timestamps (see `shared/execution-rules.md` § 4).
 
 BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then Phase 2c (if Governance), then Phase 5.
+
+## Speed run
+
+`Speed run: on` in the spec means every phase favors speed over data integrity and test coverage. Default off. Each phase reads the flag from the spec and applies only the lines that concern it:
+
+- **Intake:** main form only, no details form. Data size `small`. Full data-test suite forced off.
+- **Phase 1 research:** minimal: at most one web search, a short brief (industry, 3 personas, brand colors, source systems). Skip it if web search is unavailable.
+- **SQL:** run inline with `sql_execute`. Use file-first (`shared/execution-rules.md` § 1) only for one statement over ~50 KB. Still append every executed statement to the SQL log, so setup and teardown SQL exist.
+- **Row counts:** one `UNION ALL` count query after the dims and one after the facts, not one per INSERT. Still stop on a 0-row table.
+- **Data tests:** skip 2.4 RAW tests, 3.3 GOLD tests and pre-VQR testing (`shared/data-testing.md` § 6.3).
+- **Governance:** apply tags and policies, skip the access-matrix tests; run the demo proof query once.
+- **Verification gates:** one object-existence check per phase. A failed statement gets one fix attempt; no redo-and-re-verify loop. Stop only when a later phase cannot run.
+- **Phase 5:** 8-10 VQRs instead of 20+, no per-VQR pre-tests, one `call_cortex_analyst` smoke test. STOP 2 still applies.
+- **Artifacts:** no uploads to `@<DB>.PUBLIC.ARTIFACTS` on `local`; on `snowflake` upload only the spec and the setup and teardown SQL. Create the stage only when something needs it.
+- **Final summary:** say plainly that this was a speed run and which tests and checks were skipped.
 
 ## Phase Order
 
