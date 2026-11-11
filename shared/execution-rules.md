@@ -67,3 +67,21 @@ WHERE a OR b AND c AND d      -- wrong: AND binds tighter
 ## 7. Absolute paths
 
 Always use absolute paths in bash commands. The working directory may not be what you expect. Prefer writing output to a file and reading it over piping.
+
+## 8. Compile before you run (normal and speed run)
+
+Compile every generated SQL statement or file before executing it: `sql_execute` with `only_compile=true` (for a file, compile its statements before `EXECUTE IMMEDIATE FROM`). Fix compile errors (ambiguous columns, syntax) before anything touches the warehouse. Speed run keeps this step: compiling costs no warehouse time.
+
+Statements that depend on objects created earlier in the same file can't compile until those exist; compile them right before they run, in order.
+
+## 9. Never re-run unchanged SQL
+
+After a failure, change the SQL (or the object it depends on) before retrying. Re-running the same statement gives the same error.
+
+**Only exception:** Snowflake internal/incident errors (e.g. error `300010`, "internal error") may be retried **once** unchanged. If it fails again, change the SQL (e.g. split the statement) or stop and report.
+
+## 10. SQL generation rules
+
+- **Qualify every column with a table alias in any join** (`f.FUND_ID`, not `FUND_ID`), in SELECT, WHERE, GROUP BY and ON. Unqualified shared keys cause "ambiguous column name".
+- **Every Dynamic Table must select from a real base table** (RAW or SILVER, or another DT built on one). A DT over only `GENERATOR`, `VALUES` or literals fails with "Dynamic Tables must have at least one base table".
+- **Seed, lookup or generator-only data uses `CREATE TABLE ... AS SELECT`**, never a Dynamic Table.

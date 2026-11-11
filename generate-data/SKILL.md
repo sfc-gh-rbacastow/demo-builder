@@ -92,6 +92,8 @@ Create all dimension tables in one batch first (they have no FKs), then all fact
 
 **Row-count assertion (mandatory):** after every INSERT, immediately run `SELECT COUNT(*) FROM <table>`. If the count is 0 or doesn't match expectations, stop and fix before the next dependent INSERT. See `../shared/execution-rules.md` § 3.
 
+**Compile and qualify (mandatory):** compile each generated statement/file with `only_compile=true` before running it, qualify every column with a table alias in joins, and use CREATE TABLE AS (not a Dynamic Table) for seed/lookup/generator data. After a failure, change the SQL before retrying (internal errors like 300010: one unchanged retry). See `../shared/execution-rules.md` § 8-10.
+
 **Safe dimension generation pattern:** avoid `LATERAL` for per-row array picks — it can silently produce 0 rows. Use CTE + CROSS JOIN:
 ```sql
 WITH names AS (SELECT ARRAY_CONSTRUCT('Alice','Bob','Carol') AS f),

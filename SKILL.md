@@ -40,7 +40,7 @@ After every phase, run the verification gate (`shared/verification.md`). On fail
 
 ## Execution Rules
 
-All phases follow `shared/execution-rules.md`: file-first execution for large SQL (write → PUT → EXECUTE IMMEDIATE FROM), no heredocs, row-count assertions after every INSERT, real-clock timestamps, background execution for long commands, parenthesized mixed AND/OR. Read it before starting. Speed run relaxes some of these (see § Speed run).
+All phases follow `shared/execution-rules.md`: file-first execution for large SQL (write → PUT → EXECUTE IMMEDIATE FROM), no heredocs, row-count assertions after every INSERT, real-clock timestamps, background execution for long commands, parenthesized mixed AND/OR, compile-before-run, never re-run unchanged SQL, and SQL generation rules (alias-qualified joins, DTs over real base tables, CTAS for seed data). Read it before starting. Speed run relaxes some of these (see § Speed run).
 
 ## Phase Timing
 
@@ -92,7 +92,8 @@ BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then P
 - **Row counts:** one `UNION ALL` count query after the dims and one after the facts, not one per INSERT. Still stop on a 0-row table.
 - **Data tests:** skip 2.4 RAW tests, 3.3 GOLD tests and pre-VQR testing (`shared/data-testing.md` § 6.3).
 - **Governance:** apply tags and policies, skip the access-matrix tests; run the demo proof query once.
-- **Verification gates:** one object-existence check per phase. A failed statement gets one fix attempt; no redo-and-re-verify loop. Stop only when a later phase cannot run.
+- **Compile first:** still compile every statement (`only_compile=true`) before running it (`shared/execution-rules.md` § 8).
+- **Verification gates:** one object-existence check per phase. A failed statement gets one fix attempt (changed SQL; § 9); no redo-and-re-verify loop. Stop only when a later phase cannot run.
 - **Phase 5:** 8-10 VQRs instead of 20+, no per-VQR pre-tests, one `call_cortex_analyst` smoke test. STOP 2 still applies.
 - **Artifacts:** no uploads to `@<DB>.PUBLIC.ARTIFACTS` on `local`; on `snowflake` upload only the spec and the setup and teardown SQL. Create the stage only when something needs it.
 - **App track:** always used (see Phase Order). The ladder stops at rung 3 plus one chat answer.
