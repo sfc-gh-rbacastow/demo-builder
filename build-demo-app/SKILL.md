@@ -106,11 +106,11 @@ Build the tabs listed in `## App` (default Chat + Dashboard + template defaults)
 
 **Run long commands in the background** (see `../shared/execution-rules.md` § 5):
 ```bash
-cd {workdir}/app && npm install --include=dev --no-audit --no-fund > {workdir}/logs/npm.log 2>&1; echo EXIT $? >> {workdir}/logs/npm.log
+mkdir -p {workdir}/logs && cd {workdir}/app && npm install --include=dev --no-audit --no-fund > {workdir}/logs/npm.log 2>&1; echo EXIT $? >> {workdir}/logs/npm.log
 ```
 Poll with `tail -3 {workdir}/logs/npm.log`. Then:
 ```bash
-mkdir -p {workdir}/logs && cd {workdir}/app && npx tsc --noEmit -p . > {workdir}/logs/tsc.log 2>&1; echo EXIT $? >> {workdir}/logs/tsc.log
+cd {workdir}/app && npx tsc --noEmit -p . > {workdir}/logs/tsc.log 2>&1; echo EXIT $? >> {workdir}/logs/tsc.log
 ```
 Type errors must be zero. Then build and deploy:
 ```bash
