@@ -32,7 +32,7 @@ Deploy a branded React app to Snowflake App Runtime. Phase 6 (architecture diagr
 
 ### Phase 7: React app (last build step)
 
-demo-builder runs Steps 7.1-7.5 as a background subagent once GOLD is loaded, using the predicted semantic view and agent names (`../SKILL.md` § Phase Order, App track). Step 7.6 runs after Phase 5: patch the names if they changed, redeploy only then, and climb the ladder. Standalone, start after Phase 5 is complete. Phase 6 (architecture diagram) can run during the deploy wait.
+demo-builder runs Steps 7.1-7.5 as a background subagent once GOLD is loaded, using the semantic view and agent names and pages from the spec's `## Plan` (`../SKILL.md` § Phase Order, App track). Step 7.6 runs after Phase 5: climb the ladder. Standalone, start after Phase 5 is complete. Phase 6 (architecture diagram) can run during the deploy wait.
 
 ### Where the app runs
 

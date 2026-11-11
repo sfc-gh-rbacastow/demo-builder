@@ -4,9 +4,9 @@ description: "Child of demo-builder (Phase 5). Runs standalone given a demo spec
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Intake` (Cortex Search, role-scoped agent, search doc types), `## Environment`, `## Personas & questions`, and either `### Phase 3: Transform & govern` (scratch; plus `### Phase 4: ML` if ticked) or `### Phase 0: BYO introspection` (BYO).
+Requires: spec `## Intake` (Cortex Search, role-scoped agent, search doc types), `## Environment`, `## Personas & questions`, `## Plan`, and either `### Phase 3: Transform & govern` (scratch; plus `### Phase 4: ML` if ticked) or `### Phase 0: BYO introspection` (BYO).
 Produces: semantic view, Cortex Search service (if ticked), general + role-scoped agents, granted to `{DB}_ANALYST` and `{DB}_ENGINEER` when Standard RBAC ran. Writes `### Phase 5: AI layer` and appends `-- Phase 5` SQL to the log.
-Standalone: point me at a demo spec .md. Everything comes from the spec; nothing is taken from the conversation except the Step 5.1a approval.
+Standalone: point me at a demo spec .md. Everything comes from the spec; nothing is taken from the conversation. Standalone without `## Plan`: draft one in demo-builder's Step 1.5 format and get it approved once before Step 5.1b.
 
 # Build AI Layer (demo-builder Phase 5)
 
@@ -30,11 +30,13 @@ Read the demo spec. Do not rely on conversation memory, and do not ask for anyth
 
 ## Workflow
 
-### Step 5.1a: Propose semantic view and agents together (single review)
+### Step 5.1a: Check the approved plan against GOLD (no stop)
+
+The plan in `## Plan` was approved at demo-builder Step 1.5 and fixes the semantic view and agent names. Do not ask the user anything here.
 
 1. Analyze the gold tables: column names, data types, row counts, value distributions. Use the FK graph for joins; reuse definitions from any existing semantic view.
-2. Identify the **top 10-15 business questions** the data answers well, prioritizing the persona outcomes gathered earlier.
-3. Map them to a proposed structure:
+2. Run each plan question as SQL against GOLD. A question that can't be answered, or a metric or column that doesn't exist, gets fixed (nearest equivalent column or rewording) and recorded under `Plan deviations` in `### Phase 5`.
+3. Map the plan to the structure:
    - Tables that become entities (dimensions and facts)
    - Columns that become dimensions vs. facts
    - Metrics with aggregation logic
@@ -42,25 +44,11 @@ Read the demo spec. Do not rely on conversation memory, and do not ask for anyth
    - 4-6 sample VQRs
 4. Draft the agents in the same pass (see Step 5.3a for what each agent needs).
 
-Present the semantic view design and the agent list together in one message:
-
-> **Proposed Semantic View: `{CUSTOMER}_ANALYTICS_SV`**
->
-> This semantic view would enable questions like:
-> - "{question 1}" — uses {table1} joined to {table2}
-> - "{question 2}" — aggregates {metric} by {dimension}
->
-> **Entities:** {list} · **Key metrics:** {8-12} · **Key dimensions:** {list} · **Relationships:** {joins}
->
-> **Proposed agents:** {name, audience, focus and 4 sample questions for each}
->
-> Does this look right, or would you like to adjust the focus or the agents?
-
-**MANDATORY STOPPING POINT** (the only stop in this skill; STOP 2 of 3 in demo-builder): ask with one `ask_user_question` call (Approve / Adjust focus / Change agents) and wait for the user to accept, modify, or redirect the semantic view and agents together.
+If the semantic view or an agent fails to compile, fix it under the normal retry rules and record the change as a deviation. Never stop to ask.
 
 ### Step 5.1b: Create semantic view
 
-Build it using the DDL patterns in `references/ai-layer.md`, scoped to the approved proposal: all relevant tables and columns, synonyms, sample values, 20+ VQRs.
+Build it using the DDL patterns in `references/ai-layer.md`, scoped to the approved plan: all relevant tables and columns, synonyms, sample values, and a VQR for every plan question.
 
 - Always compile-check first with `only_compile=true`.
 - If DDL syntax keeps failing, fall back to `SYSTEM$CREATE_SEMANTIC_VIEW_FROM_YAML`.
@@ -79,15 +67,15 @@ Otherwise, create unstructured content matched to the demo narrative:
 
 Create at least 10-20 documents of 300-800 words each, with specific numbers and actionable insights. For BYO, check for existing text columns before generating new content.
 
-### Step 5.3a: Agent design (proposed in Step 5.1a)
+### Step 5.3a: Agent design (from the plan)
 
-These agents are drafted here and shown to the user in the combined Step 5.1a review:
+These agents are drafted at demo-builder Step 1.5 and approved there with the plan; build them as approved:
 
 1. **General Analytics Agent** — wired to the full semantic view; broad system prompt ("You are an analytics assistant for {company}..."); 4 sample questions across the data; audience is any business user.
 2. **Role-Scoped Agent** (1 by default, if selected at intake; 0 allowed) — same semantic view, narrower system prompt for a persona from `## Personas & questions` (role-scoped agent persona); 4 role-specific sample questions. Examples: Portfolio Manager (fintech), Store Operations (retail), Clinical Operations (healthcare).
 3. Optionally propose more role-scoped agents if the data supports it.
 
-No separate stop here. The user already approved the agents in Step 5.1a.
+No stop here. The agents come from the approved plan.
 
 ### Step 5.3b: Create agents
 
@@ -96,7 +84,7 @@ For each approved agent, use the DDL pattern in `references/ai-layer.md`:
 2. Wire `cortex_analyst_text_to_sql` to the semantic view
 3. Wire `cortex_search` to the search service, if one was created
 4. Include `data_to_chart`, `code_execution`, and `web_search` tools
-5. Include the approved `sample_questions`
+5. Include the plan's `sample_questions`
 6. Differentiate by system prompt, name (`{DB}.{SCHEMA}.{COMPANY}_AGENT` vs `{COMPANY}_{ROLE}_AGENT`), and PROFILE color
 
 ### Step 5.4: Grant AI objects to the functional roles
@@ -133,11 +121,11 @@ Test each agent with 2-3 of its sample questions and report results. Append ever
 
 ## Stopping Points
 
-- ✋ Step 5.1a: combined semantic view + agent proposal approved
+- None when run by demo-builder (the plan was approved at Step 1.5). Standalone without `## Plan`: one plan approval before Step 5.1b.
 
 ## Output
 
-- Semantic view with 20+ VQRs
+- Semantic view with a VQR for every plan question
 - Cortex Search service over unstructured content (if selected)
 - General agent plus a role-scoped agent if selected, each with sample questions
 - Statements appended to the setup/teardown runbook

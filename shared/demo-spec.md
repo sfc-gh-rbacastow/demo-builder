@@ -79,6 +79,16 @@ Rules:
 - Must-answer questions:
   1. {question} | derived in Phase 5
 
+## Plan
+Approved at Step 1.5 (speed run: drafted, not approved). Fixes the semantic view and agent names.
+- GOLD tables: {TABLE: key columns; ...}
+- Semantic view: {CUSTOMER}_ANALYTICS_SV — metrics: {list}; dimensions: {list}
+- Sample questions (become VQRs, 8-20):
+  1. {question}
+- Agents: {COMPANY}_AGENT ({persona}, 4 sample questions)[; {COMPANY}_{ROLE}_AGENT ({persona}, 4 sample questions)]
+- App pages: {tab: what it shows; ...} | n/a
+- Approved: yes | speed run (not shown)
+
 ## Story signals
 Deliberate patterns baked into the generated data. Each signal has a table/column, a generation mechanism, and an expected test value. Require 3-4 signals; assert each in data tests. These seed VQRs and agent sample questions.
 

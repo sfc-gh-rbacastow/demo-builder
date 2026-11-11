@@ -4,7 +4,7 @@ description: "Child of demo-builder (Phase 2). Create the demo database, schemas
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Intake` (pipeline flag, ML, data_size, history, focus, key source systems), `## Environment`.
+Requires: spec `## Intake` (pipeline flag, ML, data_size, history, focus, key source systems), `## Environment`, `## Plan` (tables, key columns, and the questions the data must answer).
 Produces: pipeline OFF: GOLD + ANALYTICS schemas with `GOLD.DIM_` / `FACT_` tables loaded. Pipeline ON: RAW + SILVER schemas with `RAW.<SOURCE>_` tables loaded and RAW test results; no GOLD objects. Writes `### Phase 2: Data generation` and appends `-- Phase 2` SQL to the log.
 Standalone: point me at a demo spec .md.
 

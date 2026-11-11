@@ -24,12 +24,13 @@ Each phase is its own skill, run sequentially in the main session. No background
 |---|---|---|
 | 0 | `shared/byo-introspection.md` | BYO only |
 | 1 | `research-company/SKILL.md` | if Company research |
+| 1.5 | § Step 1.5 Plan approval | always (STOP 2); speed run drafts it without stopping |
 | 2 | `generate-data/SKILL.md` | scratch |
 | 2b | `build-rbac/SKILL.md` | if Standard RBAC (scratch after 2, BYO after 0) |
 | 2c | `build-governance/SKILL.md` | if Governance (after GOLD exists: default after 2b, pipeline after 3.2); requires RBAC |
 | 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if pipeline; no role/policy creation |
 | 4 | `build-ml/SKILL.md` | if ML pipeline |
-| 5 | `build-ai-layer/SKILL.md` | always; includes search docs + service (STOP 2) |
+| 5 | `build-ai-layer/SKILL.md` | always; builds the approved plan, includes search docs + service; no stop |
 | 7 | `build-demo-app/SKILL.md` | if React app |
 | 6 | `build-architecture/SKILL.md` | if Architecture diagrams; runs after all objects exist |
 | T | `teardown-demo/SKILL.md` | on demand only ("tear down / clean up the demo"); never part of a build |
@@ -48,7 +49,7 @@ Log a start and end timestamp for every phase in the SQL log header. Timestamps 
 
 ## Step 0: Intake (STOP 1 of 2)
 
-All inputs are gathered here. No later phase asks the user for anything except the Phase 5 semantic-view/agents approval (STOP 2). The preflight snow CLI connection question (React app ON, browser-login or failing connection; `shared/templates/preflight.md` check 1) is part of STOP 1.
+All inputs are gathered here. No later phase asks the user for anything except the plan approval (STOP 2, Step 1.5). The preflight snow CLI connection question (React app ON, browser-login or failing connection; `shared/templates/preflight.md` check 1) is part of STOP 1.
 
 Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. If the user says "speed run", "quick" or "fast", set Speed run on without asking. Ask Speed run first, then use at most two `ask_user_question` calls for the form that matches the answer:
 
@@ -105,22 +106,38 @@ BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then P
 - **Governance:** apply tags and policies, skip the access-matrix tests; run the demo proof query once.
 - **Compile first:** still compile every statement (`only_compile=true`) before running it (`shared/execution-rules.md` § 8).
 - **Verification gates:** one object-existence check per phase. A failed statement gets one fix attempt (changed SQL; § 9); no redo-and-re-verify loop. Stop only when a later phase cannot run.
-- **Phase 5:** 8-10 VQRs instead of 20+, no per-VQR pre-tests, one `call_cortex_analyst` smoke test. STOP 2 still applies.
+- **Plan (Step 1.5):** draft it and write it to the spec, but don't stop for approval; show it only in the final summary.
+- **Phase 5:** 8-10 plan questions as VQRs, no per-VQR pre-tests, one `call_cortex_analyst` smoke test.
 - **Artifacts:** no uploads to `@<DB>.PUBLIC.ARTIFACTS` on `local`; on `snowflake` upload only the spec and the setup and teardown SQL. Create the stage only when something needs it.
 - **App track:** always used (see Phase Order). The ladder stops at rung 3 plus one chat answer.
 - **Final summary:** say plainly that this was a speed run and which tests and checks were skipped.
+
+## Step 1.5: Plan approval (STOP 2 of 2)
+
+After research (scratch) or introspection (BYO), and before any data or object is built, present one plan screen and stop with one `ask_user_question` call (Approve / Adjust):
+
+- **GOLD tables:** each table with its key columns (scratch: to be generated; BYO: existing)
+- **Semantic view:** `<CUSTOMER>_ANALYTICS_SV` with its metrics and dimensions
+- **Sample questions:** 8-20, built from the must-answer questions and story signals; they become the VQRs
+- **Agents:** `<COMPANY>_AGENT` and, if ticked, `<COMPANY>_<ROLE>_AGENT`, each with persona and 4 sample questions
+- **App pages:** tabs and what each shows (React app ON only)
+
+Apply any adjustments, then write the approved plan to `## Plan` in the spec. The plan fixes the semantic view and agent names. Everything after runs unattended: Phase 2 generates data that answers the plan's questions, Phase 5 builds the semantic view and agents from the plan, and the app track uses the plan's names. If what gets built doesn't match the plan or fails to compile, fix it yourself under the normal retry rules (`shared/verification.md`, `shared/execution-rules.md` § 9) and record each deviation in that phase's outputs; don't ask the user.
+
+Speed run: draft the plan and write it to `## Plan` without stopping.
 
 ## Phase Order
 
 Every phase runs sequentially in the main session, except the app track below.
 
-**App track (React app ON, every run):** when GOLD is loaded (end of Phase 3 on scratch, end of Phase 0 on BYO), launch `build-demo-app/SKILL.md` Steps 7.1-7.5 as a background subagent (`task`, `run_in_background: true`). Brief it with the spec path, the GOLD tables, the app query role, and the semantic view and agent names predicted from `shared/conventions.md` (`<CUSTOMER>_ANALYTICS_SV`, `<COMPANY>_AGENT`, `<COMPANY>_<ROLE>_AGENT`). The subagent does not inherit this skill, so the brief must say: follow `build-demo-app/SKILL.md`, write logs under `{workdir}/logs/`, start the deploy as soon as the build passes, write only `### Phase 7`, never touch other phases' objects. The main thread continues 2b/2c/tests/4/5 and builds Phase 6 during the deploy. After STOP 2 and Phase 5, run Step 7.6 in the main thread: if the approved names differ from the predicted ones, patch `lib/constants.ts` / `app/api/agent/route.ts` and redeploy; then climb the full verification ladder. If the subagent failed, run Phase 7 inline as before.
+**App track (React app ON, every run):** when GOLD is loaded (end of Phase 3 on scratch, end of Phase 0 on BYO), launch `build-demo-app/SKILL.md` Steps 7.1-7.5 as a background subagent (`task`, `run_in_background: true`). Brief it with the spec path, the GOLD tables, the app query role, and the semantic view and agent names and app pages from `## Plan`. The subagent does not inherit this skill, so the brief must say: follow `build-demo-app/SKILL.md`, write logs under `{workdir}/logs/`, start the deploy as soon as the build passes, write only `### Phase 7`, never touch other phases' objects. The main thread continues 2b/2c/tests/4/5 and builds Phase 6 during the deploy. After Phase 5, run Step 7.6 in the main thread: climb the full verification ladder. The names are fixed by the plan, so there is no patch step. If the subagent failed, run Phase 7 inline as before.
 
 ```
 Step 0 Intake ─► write spec                                  STOP 1 of 2
-  ├─► [BYO] 0 introspection ─► [2b RBAC] ─► [2c GOVERNANCE] ─► 5
+  ├─► [BYO] 0 introspection ─► 1.5 plan ─► [2b RBAC] ─► [2c GOVERNANCE] ─► 5
   └─► 1 research (fills spec: branding, personas, source systems)
-        └─► 2 generate-data
+        └─► 1.5 plan approval: tables, SV, questions, agents, pages   STOP 2 of 2
+        └─► 2 generate-data (answers the plan's questions)
               default:    GOLD dims ─► GOLD facts               (no RAW/SILVER)
               pipeline:   RAW dims ─► RAW facts ─► 2.4 RAW tests (no GOLD objects)
                 └─► [2b RBAC if ticked: access roles + functional roles, future grants]
@@ -128,9 +145,8 @@ Step 0 Intake ─► write spec                                  STOP 1 of 2
                       default:    [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
                       pipeline:   3.1 SILVER DTs ─► 3.2 GOLD DTs ─► [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
                         └─► [4 ML if ticked]
-                              └─► 5 AI layer: search docs ─► SV ─► search svc ─► agents
-                                                                    STOP 2 of 2
-                                    └─► 7 app: background since GOLD (scaffold → deploy); here only name patch + ladder
+                              └─► 5 AI layer from the plan: search docs ─► SV ─► search svc ─► agents
+                                    └─► 7 app: background since GOLD (scaffold → deploy); here only the ladder
                                           └─► 6 architecture diagram (introspects all objects)
                                                 └─► final assembly + review
 ```
@@ -141,7 +157,7 @@ Skip rules: Company research OFF → skip 1. Standard RBAC OFF → skip 2b (AI-l
 
 Two stops, no more:
 - ✋ Step 0: intake (one or two `ask_user_question` calls)
-- ✋ Step 5.1a in `build-ai-layer`: combined semantic view + agents proposal
+- ✋ Step 1.5: plan approval (skipped on speed run)
 
 Everything else shows results inline and continues. Stop early only if a verification gate fails after retry and can't be fixed without the user, or a phase's Requires are missing.
 
@@ -167,7 +183,7 @@ PUT file://{workdir}/app.zip @<DB>.PUBLIC.ARTIFACTS/app/ AUTO_COMPRESS=FALSE OVE
 
 Then run `LIST @<DB>.PUBLIC.ARTIFACTS;` and include the stage paths in the final summary.
 
-Present in one message: the app URL with the warm-up note ("allow about 5 minutes after deploy for the URL to respond") and chatbot check, or `App: local mode` with `http://localhost:3000` and its limits (local only, not shareable, stops when the terminal closes, not hosted in Snowflake) if Phase 7 ran in local mode, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases.
+Present in one message: the app URL with the warm-up note ("allow about 5 minutes after deploy for the URL to respond") and chatbot check, or `App: local mode` with `http://localhost:3000` and its limits (local only, not shareable, stops when the terminal closes, not hosted in Snowflake) if Phase 7 ran in local mode, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases. Then show built vs plan: tables, metrics, VQRs, agents and pages, with each deviation and why. On speed run, show the drafted plan here. Offer adjustments (for example: add questions, rename an agent, change a page).
 
 ## Output
 
@@ -177,7 +193,7 @@ Scratch produces every item selected at intake; BYO produces 5-12.
 3. SILVER Dynamic Tables (cleaning: dedup, NULL handling, casts, derived columns) and GOLD Dynamic Tables, only with pipeline
 4. Tag-based governance (if selected): tags, masking policies, row access policy, demo proof query (owner vs ANALYST vs ENGINEER)
 5. Standard RBAC (if selected): `<SCHEMA>_R/_RW/_DDL` database roles and `{DB}_ANALYST` (`_R`) and `{DB}_ENGINEER` (`_RW`) functional roles, each granted only to SYSADMIN; `_DDL` to the owner role
-6. Semantic view with 20+ VQRs
+6. Semantic view with a VQR for every plan question
 7. Cortex Search service (if selected)
 8. General agent + role-scoped agent (if selected)
 9. Architecture diagram HTML showing all demo objects (if selected)

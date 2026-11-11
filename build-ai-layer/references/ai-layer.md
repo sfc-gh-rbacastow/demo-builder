@@ -132,7 +132,7 @@ For every demo, the semantic view MUST include:
 - [ ] **comment** on every table, fact, dimension, and metric (lowercase `comment`)
 - [ ] **15-25 METRICS** covering all key business measures, including derived cross-table metrics
 - [ ] **AI_SQL_GENERATION** with detailed table usage guide (bare string syntax)
-- [ ] **20+ VQRs** with first 4 marked ONBOARDING_QUESTION TRUE
+- [ ] **A VQR for every plan question (8-20)** with first 4 marked ONBOARDING_QUESTION TRUE
 - [ ] **AI_QUESTION_CATEGORIZATION** with guardrails
 - [ ] **ML table dimensions** — MODEL_PERFORMANCE_SUMMARY often has BRAND/CATEGORY directly; expose them as dimensions
 
@@ -161,7 +161,7 @@ AI_VERIFIED_QUERIES (
 - Include proper JOINs, GROUP BY, ORDER BY
 - **Test every VQR SQL independently before including** — execute it and verify the result matches the known test value from Phase 3
 - Mark first 4 as `ONBOARDING_QUESTION TRUE`
-- Include 20+ VQRs covering the most common questions
+- Include a VQR for every plan question (8-20)
 - **Use the SV generator** (`assets/sv_generator.py`) to avoid manual quoting — each VQR is held once, the generator handles `'` → `''` escaping
 
 ### Testing Before Deploy
