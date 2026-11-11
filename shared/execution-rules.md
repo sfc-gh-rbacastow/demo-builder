@@ -50,9 +50,9 @@ or the system `date` command. Never write timestamps by hand. Record them in the
 
 `npm install`, `npm run build`, `snow app deploy`, and any command expected to take more than 30 seconds must run with `run_in_background` and output redirected to a log file:
 ```bash
-cd {workdir}/app && npm install --include=dev --no-audit --no-fund > /tmp/npm.log 2>&1; echo EXIT $? >> /tmp/npm.log
+cd {workdir}/app && npm install --include=dev --no-audit --no-fund > {workdir}/logs/npm.log 2>&1; echo EXIT $? >> {workdir}/logs/npm.log
 ```
-Poll the log with `tail -3 /tmp/<log>`. A closed terminal must not kill the process.
+Poll the log with `tail -3 {workdir}/logs/<log>`. Logs go under `{workdir}/logs/`, never `/tmp`, so parallel builds don't overwrite each other. A closed terminal must not kill the process.
 
 **While the app deploys (~4-5 min):** build the architecture diagram and assemble runbooks. Don't idle.
 

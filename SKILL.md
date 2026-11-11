@@ -95,11 +95,14 @@ BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then P
 - **Verification gates:** one object-existence check per phase. A failed statement gets one fix attempt; no redo-and-re-verify loop. Stop only when a later phase cannot run.
 - **Phase 5:** 8-10 VQRs instead of 20+, no per-VQR pre-tests, one `call_cortex_analyst` smoke test. STOP 2 still applies.
 - **Artifacts:** no uploads to `@<DB>.PUBLIC.ARTIFACTS` on `local`; on `snowflake` upload only the spec and the setup and teardown SQL. Create the stage only when something needs it.
+- **App track:** always used (see Phase Order). The ladder stops at rung 3 plus one chat answer.
 - **Final summary:** say plainly that this was a speed run and which tests and checks were skipped.
 
 ## Phase Order
 
-Every phase runs sequentially in the main session. No phases run in the background.
+Every phase runs sequentially in the main session, except the app track below.
+
+**App track (React app ON, every run):** when GOLD is loaded (end of Phase 3 on scratch, end of Phase 0 on BYO), launch `build-demo-app/SKILL.md` Steps 7.1-7.5 as a background subagent (`task`, `run_in_background: true`). Brief it with the spec path, the GOLD tables, the app query role, and the semantic view and agent names predicted from `shared/conventions.md` (`<CUSTOMER>_ANALYTICS_SV`, `<COMPANY>_AGENT`, `<COMPANY>_<ROLE>_AGENT`). The subagent does not inherit this skill, so the brief must say: follow `build-demo-app/SKILL.md`, write logs under `{workdir}/logs/`, start the deploy as soon as the build passes, write only `### Phase 7`, never touch other phases' objects. The main thread continues 2b/2c/tests/4/5 and builds Phase 6 during the deploy. After STOP 2 and Phase 5, run Step 7.6 in the main thread: if the approved names differ from the predicted ones, patch `lib/constants.ts` / `app/api/agent/route.ts` and redeploy; then climb the full verification ladder. If the subagent failed, run Phase 7 inline as before.
 
 ```
 Step 0 Intake ─► write spec                                  STOP 1 of 2
@@ -115,7 +118,7 @@ Step 0 Intake ─► write spec                                  STOP 1 of 2
                         └─► [4 ML if ticked]
                               └─► 5 AI layer: search docs ─► SV ─► search svc ─► agents
                                                                     STOP 2 of 2
-                                    └─► 7 app: scaffold, brand, tabs, routes, build, deploy
+                                    └─► 7 app: background since GOLD (scaffold → deploy); here only name patch + ladder
                                           └─► 6 architecture diagram (introspects all objects)
                                                 └─► final assembly + review
 ```
