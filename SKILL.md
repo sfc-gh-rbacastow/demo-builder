@@ -187,9 +187,9 @@ Present in one message. **First line:** the app URL with the warm-up note ("allo
 
 **Agent links** (used in the Links block): get `<org>` and `<account>` from `SELECT LOWER(CURRENT_ORGANIZATION_NAME()), LOWER(CURRENT_ACCOUNT_NAME());` and list each agent with:
 - Snowsight Agents: `https://app.snowflake.com/<org>/<account>/#/agents`, then select `<AGENT_NAME>` (AI & ML > Agents)
-- Snowflake CoWork: `https://ai.snowflake.com/<org>/<account>#/ai`, then pick `<agent display name>` in the agent selector
+- Snowflake CoWork (opens that agent): `https://ai.snowflake.com/<org>/<account>/#/ai/chat/new?db=<DB>&schema=<SCHEMA>&agent=<AGENT_NAME>`
 
-These two page URLs are confirmed; per-agent deep links are not, so give the click path rather than inventing one. To share one agent directly, open it in Snowsight and use **Preview in Snowflake CoWork**, then copy that URL. On a private-connectivity account, CoWork is at `https://si-<org>-<account>.privatelink.snowflakecomputing.com` instead.
+Both are confirmed. Snowsight has no confirmed per-agent URL, so give the list page and "select `<AGENT_NAME>`"; never invent one. On a private-connectivity account, CoWork is at `https://si-<org>-<account>.privatelink.snowflakecomputing.com` instead.
 
 Then: the chatbot check, the stage listing (if hosted), and any failed or defaulted phases. Then show built vs plan: tables, metrics, VQRs, agents and pages, with each deviation and why. On speed run, show the drafted plan here. Offer adjustments (for example: add questions, rename an agent, change a page).
 
