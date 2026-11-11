@@ -5,6 +5,7 @@ Every demo-builder run keeps its state in one markdown file: `{workdir}/{custome
 Rules:
 - No phase relies on conversation memory. Everything a later phase needs is written here.
 - A phase appends or replaces only its own subsection.
+- Every phase reads `Speed run`. When it is `on`, apply `SKILL.md` § Speed run.
 - A value that is missing is taken from `conventions.md` and noted as "defaulted" in that phase's outputs. Phases never stop to ask for it.
 - `pending-research` marks a value that waits for the research brief. Whoever reads it after the brief lands fills it in; otherwise use the default.
 
@@ -14,6 +15,7 @@ Rules:
 # Demo Spec: {Company}
 
 ## Intake
+- Speed run: off | on
 - Company: {Company}
 - Path: scratch | byo
 - Source databases (BYO): {DB1, DB2} | n/a
@@ -76,6 +78,16 @@ Rules:
 - Role-scoped agent persona: {persona}
 - Must-answer questions:
   1. {question} | derived in Phase 5
+
+## Plan
+Approved at Step 1.5 (speed run: drafted, not approved). Fixes the semantic view and agent names.
+- GOLD tables: {TABLE: key columns; ...}
+- Semantic view: {CUSTOMER}_ANALYTICS_SV — metrics: {list}; dimensions: {list}
+- Sample questions (become VQRs, 8-20):
+  1. {question}
+- Agents: {COMPANY}_AGENT ({persona}, 4 sample questions)[; {COMPANY}_{ROLE}_AGENT ({persona}, 4 sample questions)]
+- App pages: {tab: what it shows; ...} | n/a
+- Approved: yes | speed run (not shown)
 
 ## Story signals
 Deliberate patterns baked into the generated data. Each signal has a table/column, a generation mechanism, and an expected test value. Require 3-4 signals; assert each in data tests. These seed VQRs and agent sample questions.

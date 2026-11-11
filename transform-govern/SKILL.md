@@ -24,6 +24,8 @@ Read the pipeline flag and the test tier from `## Intake`, and Phase 2's tables 
 
 **Guard (pipeline ON):** before Step 3.1, run `SHOW TABLES IN SCHEMA <DB>.GOLD`. If any row has `is_dynamic = 'N'` (a plain table, not a Dynamic Table), stop and report it; do not build over it.
 
+**SQL rules (`../shared/execution-rules.md` § 8-10):** compile every DT statement first; qualify every column with a table alias in joins; every DT selects from a real RAW/SILVER base table; seed/lookup/generator-only data uses CREATE TABLE AS, not a DT. Never re-run a failed statement unchanged.
+
 ### Step 3.1: SILVER Dynamic Tables (only if Full data pipeline)
 
 Skip unless Full data pipeline is ticked. SILVER Dynamic Tables clean and standardize the RAW data:

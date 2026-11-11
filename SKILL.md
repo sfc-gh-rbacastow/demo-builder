@@ -24,23 +24,24 @@ Each phase is its own skill, run sequentially in the main session. No background
 |---|---|---|
 | 0 | `shared/byo-introspection.md` | BYO only |
 | 1 | `research-company/SKILL.md` | if Company research |
+| 1.5 | § Step 1.5 Plan approval | always (STOP 2); speed run drafts it without stopping |
 | 2 | `generate-data/SKILL.md` | scratch |
 | 2b | `build-rbac/SKILL.md` | if Standard RBAC (scratch after 2, BYO after 0) |
 | 2c | `build-governance/SKILL.md` | if Governance (after GOLD exists: default after 2b, pipeline after 3.2); requires RBAC |
 | 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if pipeline; no role/policy creation |
 | 4 | `build-ml/SKILL.md` | if ML pipeline |
-| 5 | `build-ai-layer/SKILL.md` | always; includes search docs + service (STOP 2) |
+| 5 | `build-ai-layer/SKILL.md` | always; builds the approved plan, includes search docs + service; no stop |
 | 7 | `build-demo-app/SKILL.md` | if React app |
 | 6 | `build-architecture/SKILL.md` | if Architecture diagrams; runs after all objects exist |
 | T | `teardown-demo/SKILL.md` | on demand only ("tear down / clean up the demo"); never part of a build |
 
 Orchestration rule: before each phase, check that its `Requires:` line is satisfied by the spec. If anything is missing, stop and report it. Never pass context through conversation memory: phases read and write the spec.
 
-After every phase, run the verification gate (`shared/verification.md`). On failure: mark the phase failed in its `### Phase N` subsection, redo it once inline, re-verify; if it still fails, stop and tell the user exactly what failed and why.
+After every phase, run the verification gate (`shared/verification.md`). On failure: mark the phase failed in its `### Phase N` subsection, redo it once inline, re-verify; if it still fails, stop and tell the user exactly what failed and why. Speed run shrinks the gates (see § Speed run).
 
 ## Execution Rules
 
-All phases follow `shared/execution-rules.md`: file-first execution for large SQL (write → PUT → EXECUTE IMMEDIATE FROM), no heredocs, row-count assertions after every INSERT, real-clock timestamps, background execution for long commands, parenthesized mixed AND/OR. Read it before starting.
+All phases follow `shared/execution-rules.md`: file-first execution for large SQL (write → PUT → EXECUTE IMMEDIATE FROM), no heredocs, row-count assertions after every INSERT, real-clock timestamps, background execution for long commands, parenthesized mixed AND/OR, compile-before-run, never re-run unchanged SQL, and SQL generation rules (alias-qualified joins, DTs over real base tables, CTAS for seed data). Read it before starting. Speed run relaxes some of these (see § Speed run).
 
 ## Phase Timing
 
@@ -48,11 +49,23 @@ Log a start and end timestamp for every phase in the SQL log header. Timestamps 
 
 ## Step 0: Intake (STOP 1 of 2)
 
-All inputs are gathered here. No later phase asks the user for anything except the Phase 5 semantic-view/agents approval (STOP 2). The preflight snow CLI connection question (React app ON, browser-login or failing connection; `shared/templates/preflight.md` check 1) is part of STOP 1.
+All inputs are gathered here. No later phase asks the user for anything except the plan approval (STOP 2, Step 1.5). The preflight snow CLI connection question (React app ON, browser-login or failing connection; `shared/templates/preflight.md` check 1) is part of STOP 1.
 
-Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. Use at most two `ask_user_question` calls:
+Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. If the user says "speed run", "quick" or "fast", set Speed run on without asking. Ask Speed run first, then use at most two `ask_user_question` calls for the form that matches the answer:
 
 **Never merge or collapse options to fit the 6-option-per-question limit.** The split below is intentional; if a new component is added, move it to the question with fewer options or add a third question.
+
+**Speed run question** — its own `ask_user_question` call, before any form (a form can't change its options from an answer in the same call): Off — full build with tests [default] | On — fastest build, skips most tests and checks (see § Speed run). Skip it if the first message already settled it.
+
+**Speed run on → speed-run form** — one call instead of (a) and (b):
+1. **Path:** Build from scratch [default] | Bring your own data; BYO also asks for the database name(s)
+2. **Build components** (multiSelect): [x] Company research · [ ] Cortex Search · [ ] Architecture diagrams · [ ] React app
+3. **Data & governance** (multiSelect): [ ] Standard RBAC
+4. **Focus** (only if the company has multiple business units): default = primary division
+
+Not offered under speed run, and recorded as off in the spec: Role-scoped agent, Governance, Full data pipeline, ML pipeline, Full data-test suite. If the user later asks for one of these, say it's off under speed run and offer to switch speed run off (which re-runs intake with the normal form).
+
+**Speed run off → normal form:**
 
 **(a) Main form** — one `ask_user_question` call with up to 4 questions:
 1. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
@@ -81,15 +94,50 @@ The DB must exist first, so on scratch this runs after Phase 2.1 (CREATE DATABAS
 
 BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then Phase 2c (if Governance), then Phase 5.
 
+## Speed run
+
+`Speed run: on` in the spec means every phase favors speed over data integrity and test coverage. Default off. Each phase reads the flag from the spec and applies only the lines that concern it:
+
+- **Intake:** speed-run form only (§ Step 0), no details form. Data size `small`.
+- **Phase 1 research:** minimal: at most one web search, a short brief (industry, 3 personas, brand colors, source systems). Skip it if web search is unavailable.
+- **SQL:** run inline with `sql_execute`. Use file-first (`shared/execution-rules.md` § 1) only for one statement over ~50 KB. Still append every executed statement to the SQL log, so setup and teardown SQL exist.
+- **Row counts:** one `UNION ALL` count query after the dims and one after the facts, not one per INSERT. Still stop on a 0-row table.
+- **Data tests:** skip 2.4 RAW tests, 3.3 GOLD tests and pre-VQR testing (`shared/data-testing.md` § 6.3).
+- **Governance:** apply tags and policies, skip the access-matrix tests; run the demo proof query once.
+- **Compile first:** still compile every statement (`only_compile=true`) before running it (`shared/execution-rules.md` § 8).
+- **Verification gates:** one object-existence check per phase. A failed statement gets one fix attempt (changed SQL; § 9); no redo-and-re-verify loop. Stop only when a later phase cannot run.
+- **Plan (Step 1.5):** draft it and write it to the spec, but don't stop for approval; show it only in the final summary.
+- **Phase 5:** 8-10 plan questions as VQRs, no per-VQR pre-tests, one `call_cortex_analyst` smoke test.
+- **Artifacts:** no uploads to `@<DB>.PUBLIC.ARTIFACTS` on `local`; on `snowflake` upload only the spec and the setup and teardown SQL. Create the stage only when something needs it.
+- **App track:** always used (see Phase Order). The ladder stops at rung 3 plus one chat answer.
+- **Final summary:** say plainly that this was a speed run and which tests and checks were skipped.
+
+## Step 1.5: Plan approval (STOP 2 of 2)
+
+After research (scratch) or introspection (BYO), and before any data or object is built, present one plan screen and stop with one `ask_user_question` call (Approve / Adjust):
+
+- **GOLD tables:** each table with its key columns (scratch: to be generated; BYO: existing)
+- **Semantic view:** `<CUSTOMER>_ANALYTICS_SV` with its metrics and dimensions
+- **Sample questions:** 8-20, built from the must-answer questions and story signals; they become the VQRs
+- **Agents:** `<COMPANY>_AGENT` and, if ticked, `<COMPANY>_<ROLE>_AGENT`, each with persona and 4 sample questions
+- **App pages:** tabs and what each shows (React app ON only)
+
+Apply any adjustments, then write the approved plan to `## Plan` in the spec. The plan fixes the semantic view and agent names. Everything after runs unattended: Phase 2 generates data that answers the plan's questions, Phase 5 builds the semantic view and agents from the plan, and the app track uses the plan's names. If what gets built doesn't match the plan or fails to compile, fix it yourself under the normal retry rules (`shared/verification.md`, `shared/execution-rules.md` § 9) and record each deviation in that phase's outputs; don't ask the user.
+
+Speed run: draft the plan and write it to `## Plan` without stopping.
+
 ## Phase Order
 
-Every phase runs sequentially in the main session. No phases run in the background.
+Every phase runs sequentially in the main session, except the app track below.
+
+**App track (React app ON, every run):** when GOLD is loaded (end of Phase 3 on scratch, end of Phase 0 on BYO), launch `build-demo-app/SKILL.md` Steps 7.1-7.5 as a background subagent (`task`, `run_in_background: true`). Brief it with the spec path, the GOLD tables, the app query role, and the semantic view and agent names and app pages from `## Plan`. The subagent does not inherit this skill, so the brief must say: follow `build-demo-app/SKILL.md`, write logs under `{workdir}/logs/`, start the deploy as soon as the build passes, write only `### Phase 7`, never touch other phases' objects. The main thread continues 2b/2c/tests/4/5 and builds Phase 6 during the deploy. After Phase 5, run Step 7.6 in the main thread: climb the full verification ladder. The names are fixed by the plan, so there is no patch step. If the subagent failed, run Phase 7 inline as before.
 
 ```
 Step 0 Intake ─► write spec                                  STOP 1 of 2
-  ├─► [BYO] 0 introspection ─► [2b RBAC] ─► [2c GOVERNANCE] ─► 5
+  ├─► [BYO] 0 introspection ─► 1.5 plan ─► [2b RBAC] ─► [2c GOVERNANCE] ─► 5
   └─► 1 research (fills spec: branding, personas, source systems)
-        └─► 2 generate-data
+        └─► 1.5 plan approval: tables, SV, questions, agents, pages   STOP 2 of 2
+        └─► 2 generate-data (answers the plan's questions)
               default:    GOLD dims ─► GOLD facts               (no RAW/SILVER)
               pipeline:   RAW dims ─► RAW facts ─► 2.4 RAW tests (no GOLD objects)
                 └─► [2b RBAC if ticked: access roles + functional roles, future grants]
@@ -97,9 +145,8 @@ Step 0 Intake ─► write spec                                  STOP 1 of 2
                       default:    [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
                       pipeline:   3.1 SILVER DTs ─► 3.2 GOLD DTs ─► [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
                         └─► [4 ML if ticked]
-                              └─► 5 AI layer: search docs ─► SV ─► search svc ─► agents
-                                                                    STOP 2 of 2
-                                    └─► 7 app: scaffold, brand, tabs, routes, build, deploy
+                              └─► 5 AI layer from the plan: search docs ─► SV ─► search svc ─► agents
+                                    └─► 7 app: background since GOLD (scaffold → deploy); here only the ladder
                                           └─► 6 architecture diagram (introspects all objects)
                                                 └─► final assembly + review
 ```
@@ -110,7 +157,7 @@ Skip rules: Company research OFF → skip 1. Standard RBAC OFF → skip 2b (AI-l
 
 Two stops, no more:
 - ✋ Step 0: intake (one or two `ask_user_question` calls)
-- ✋ Step 5.1a in `build-ai-layer`: combined semantic view + agents proposal
+- ✋ Step 1.5: plan approval (skipped on speed run)
 
 Everything else shows results inline and continues. Stop early only if a verification gate fails after retry and can't be fixed without the user, or a phase's Requires are missing.
 
@@ -136,7 +183,20 @@ PUT file://{workdir}/app.zip @<DB>.PUBLIC.ARTIFACTS/app/ AUTO_COMPRESS=FALSE OVE
 
 Then run `LIST @<DB>.PUBLIC.ARTIFACTS;` and include the stage paths in the final summary.
 
-Present in one message: the app URL with the warm-up note ("allow about 5 minutes after deploy for the URL to respond") and chatbot check, or `App: local mode` with `http://localhost:3000` and its limits (local only, not shareable, stops when the terminal closes, not hosted in Snowflake) if Phase 7 ran in local mode, the architecture HTML paths (or stage paths), the runbook paths, the spec path, the stage listing (if hosted), and any failed or defaulted phases.
+Present in one message. **First line:** the app URL with the warm-up note ("allow about 5 minutes after deploy for the URL to respond"), or, if Phase 7 ran in local mode, `App: local mode` with `http://localhost:3000` and its limits (local only, not shareable, stops when the terminal closes, not hosted in Snowflake).
+
+**Agent links** (used in the Links block): get `<org>` and `<account>` from `SELECT LOWER(CURRENT_ORGANIZATION_NAME()), LOWER(CURRENT_ACCOUNT_NAME());` and list each agent with:
+- Snowsight Agents: `https://app.snowflake.com/<org>/<account>/#/agents`, then select `<AGENT_NAME>` (AI & ML > Agents)
+- Snowflake CoWork (opens that agent): `https://ai.snowflake.com/<org>/<account>/#/ai/chat/new?db=<DB>&schema=<SCHEMA>&agent=<AGENT_NAME>`
+
+Both are confirmed. Snowsight has no confirmed per-agent URL, so give the list page and "select `<AGENT_NAME>`"; never invent one. On a private-connectivity account, CoWork is at `https://si-<org>-<account>.privatelink.snowflakecomputing.com` instead.
+
+Then: the chatbot check, the stage listing (if hosted), and any failed or defaulted phases. Then show built vs plan: tables, metrics, VQRs, agents and pages, with each deviation and why. On speed run, show the drafted plan here. Offer adjustments (for example: add questions, rename an agent, change a page).
+
+**End with one `Links` block**, the last thing in the message, listing together:
+- **App:** the app URL with the warm-up note, or `App: local mode` with `http://localhost:3000` (omit if React app was off)
+- **Agents:** for each agent, its Snowsight and Snowflake CoWork links as above
+- **Files:** spec, setup SQL, teardown SQL, architecture diagram, research brief, test queries, as clickable absolute `file://` paths on `local`, or `@<DB>.PUBLIC.ARTIFACTS/...` stage paths on `snowflake`. Skip any file that wasn't produced.
 
 ## Output
 
@@ -146,7 +206,7 @@ Scratch produces every item selected at intake; BYO produces 5-12.
 3. SILVER Dynamic Tables (cleaning: dedup, NULL handling, casts, derived columns) and GOLD Dynamic Tables, only with pipeline
 4. Tag-based governance (if selected): tags, masking policies, row access policy, demo proof query (owner vs ANALYST vs ENGINEER)
 5. Standard RBAC (if selected): `<SCHEMA>_R/_RW/_DDL` database roles and `{DB}_ANALYST` (`_R`) and `{DB}_ENGINEER` (`_RW`) functional roles, each granted only to SYSADMIN; `_DDL` to the owner role
-6. Semantic view with 20+ VQRs
+6. Semantic view with a VQR for every plan question
 7. Cortex Search service (if selected)
 8. General agent + role-scoped agent (if selected)
 9. Architecture diagram HTML showing all demo objects (if selected)

@@ -32,7 +32,7 @@ Deploy a branded React app to Snowflake App Runtime. Phase 6 (architecture diagr
 
 ### Phase 7: React app (last build step)
 
-Start after Phase 5 is complete. The app is built and deployed; Phase 6 (architecture diagram) can run during the deploy wait.
+demo-builder runs Steps 7.1-7.5 as a background subagent once GOLD is loaded, using the semantic view and agent names and pages from the spec's `## Plan` (`../SKILL.md` § Phase Order, App track). Step 7.6 runs after Phase 5: climb the ladder. Standalone, start after Phase 5 is complete. Phase 6 (architecture diagram) can run during the deploy wait.
 
 ### Where the app runs
 
@@ -106,18 +106,18 @@ Build the tabs listed in `## App` (default Chat + Dashboard + template defaults)
 
 **Run long commands in the background** (see `../shared/execution-rules.md` § 5):
 ```bash
-cd {workdir}/app && npm install --include=dev --no-audit --no-fund > /tmp/npm.log 2>&1; echo EXIT $? >> /tmp/npm.log
+mkdir -p {workdir}/logs && cd {workdir}/app && npm install --include=dev --no-audit --no-fund > {workdir}/logs/npm.log 2>&1; echo EXIT $? >> {workdir}/logs/npm.log
 ```
-Poll with `tail -3 /tmp/npm.log`. Then:
+Poll with `tail -3 {workdir}/logs/npm.log`. Then:
 ```bash
-cd {workdir}/app && npx tsc --noEmit -p . > /tmp/tsc.log 2>&1; echo EXIT $? >> /tmp/tsc.log
+cd {workdir}/app && npx tsc --noEmit -p . > {workdir}/logs/tsc.log 2>&1; echo EXIT $? >> {workdir}/logs/tsc.log
 ```
 Type errors must be zero. Then build and deploy:
 ```bash
-cd {workdir}/app && npm run build > /tmp/build.log 2>&1; echo EXIT $? >> /tmp/build.log
+cd {workdir}/app && npm run build > {workdir}/logs/build.log 2>&1; echo EXIT $? >> {workdir}/logs/build.log
 snow connection test --connection <conn>   # re-test right before deploy, in the foreground
 snow app deploy --help | grep -q -- --skip-certs-check && echo SERVERLESS_CLI_OK   # serverless pre-check
-snow app deploy --connection <conn> > /tmp/deploy.log 2>&1; echo EXIT $? >> /tmp/deploy.log
+snow app deploy --connection <conn> > {workdir}/logs/deploy.log 2>&1; echo EXIT $? >> {workdir}/logs/deploy.log
 ```
 **Serverless pre-checks (before the first deploy).** `compute_resource` is **write-once**: it is fixed when the service is first created, and changing it later means dropping and recreating the service. So settle it before the first `snow app deploy`:
 
@@ -128,7 +128,7 @@ snow app deploy --connection <conn> > /tmp/deploy.log 2>&1; echo EXIT $? >> /tmp
 
 Serverless apps have **no event table**: logs come from `snow app events` with no time window, or `SYSTEM$GET_APPLICATION_SERVICE_LOGS`, plus `DESCRIBE APPLICATION SERVICE` for status. CPU, memory and restart history aren't available.
 
-Re-test the connection immediately before `snow app deploy` (foreground, never backgrounded): a cached browser token may have expired since preflight. If it fails or opens a browser login, stop and ask the user to run `! snow connection test --connection <conn>` or switch to a PAT/keypair connection, then re-test. Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it runs:** build the Phase 6 architecture diagram and assemble runbooks. Poll deploy status with `tail -3 /tmp/deploy.log`.
+Re-test the connection immediately before `snow app deploy` (foreground, never backgrounded): a cached browser token may have expired since preflight. If it fails or opens a browser login, stop and ask the user to run `! snow connection test --connection <conn>` or switch to a PAT/keypair connection, then re-test. Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it runs:** build the Phase 6 architecture diagram and assemble runbooks. Poll deploy status with `tail -3 {workdir}/logs/deploy.log`.
 
 **Route file rule:** Next.js route files (`app/api/*/route.ts`) may only export HTTP handlers (`GET`, `POST`, etc.) and `config`. Never export helper functions or constants from route files — put them in `lib/`.
 
@@ -141,11 +141,11 @@ Use only when STOP 1 recorded `Mode: local mode`. The app runs on the user's mac
 `lib/snowflake.ts` already supports local dev: with no SPCS token it reads `~/.snowflake/connections.toml` (connection chosen by `SNOWFLAKE_CONNECTION_NAME`, else the file's default) and passes it to the Node SDK pool. Pin the port with `-p 3000`, because a `PORT` env var otherwise overrides it.
 
 ```bash
-cd {workdir}/app && npm install --include=dev --no-audit --no-fund > /tmp/npm.log 2>&1; echo EXIT $? >> /tmp/npm.log
-cd {workdir}/app && SNOWFLAKE_CONNECTION_NAME=<conn> nohup npm run dev -- -p 3000 > /tmp/dev.log 2>&1 &
+cd {workdir}/app && npm install --include=dev --no-audit --no-fund > {workdir}/logs/npm.log 2>&1; echo EXIT $? >> {workdir}/logs/npm.log
+cd {workdir}/app && SNOWFLAKE_CONNECTION_NAME=<conn> nohup npm run dev -- -p 3000 > {workdir}/logs/dev.log 2>&1 &
 ```
 
-Poll `/tmp/dev.log` for `Ready in`, then open `http://localhost:3000`.
+Poll `{workdir}/logs/dev.log` for `Ready in`, then open `http://localhost:3000`.
 
 **Authentication** (browser OAuth path verified with snowflake-sdk 3.4.0, Next.js 16, Node 26 on macOS; PAT/keypair not exercised in that test):
 - **PAT or keypair connection:** standard non-interactive SDK auth, so it should run unattended. Prefer it, and confirm with the first page load.
