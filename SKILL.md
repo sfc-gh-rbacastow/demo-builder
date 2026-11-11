@@ -50,20 +50,31 @@ Log a start and end timestamp for every phase in the SQL log header. Timestamps 
 
 All inputs are gathered here. No later phase asks the user for anything except the Phase 5 semantic-view/agents approval (STOP 2). The preflight snow CLI connection question (React app ON, browser-login or failing connection; `shared/templates/preflight.md` check 1) is part of STOP 1.
 
-Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. If the user says "speed run", "quick" or "fast", set Speed run on without asking. Use at most two `ask_user_question` calls:
+Skip anything already answered in the user's first message. If the user says "defaults", ask only for the company name and use every default in `shared/conventions.md`. If the user says "speed run", "quick" or "fast", set Speed run on without asking. Ask Speed run first, then use at most two `ask_user_question` calls for the form that matches the answer:
 
 **Never merge or collapse options to fit the 6-option-per-question limit.** The split below is intentional; if a new component is added, move it to the question with fewer options or add a third question.
 
+**Speed run question** — its own `ask_user_question` call, before any form (a form can't change its options from an answer in the same call): Off — full build with tests [default] | On — fastest build, skips most tests and checks (see § Speed run). Skip it if the first message already settled it.
+
+**Speed run on → speed-run form** — one call instead of (a) and (b):
+1. **Path:** Build from scratch [default] | Bring your own data; BYO also asks for the database name(s)
+2. **Build components** (multiSelect): [x] Company research · [ ] Cortex Search · [ ] Architecture diagrams · [ ] React app
+3. **Data & governance** (multiSelect): [ ] Standard RBAC
+4. **Focus** (only if the company has multiple business units): default = primary division
+
+Not offered under speed run, and recorded as off in the spec: Role-scoped agent, Governance, Full data pipeline, ML pipeline, Full data-test suite. If the user later asks for one of these, say it's off under speed run and offer to switch speed run off (which re-runs intake with the normal form).
+
+**Speed run off → normal form:**
+
 **(a) Main form** — one `ask_user_question` call with up to 4 questions:
-1. **Speed run:** Off — full build with tests [default] | On — fastest build, skips most tests and checks (see § Speed run)
-2. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
-3. **Build components** (multiSelect; [x] = default ON): [x] Company research · [ ] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app
-4. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [x] Governance (tags, masking, row access; requires RBAC) · [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables) · [ ] ML pipeline · [x] Full data-test suite (untick for core)
-**Focus** (only if the company has multiple business units; default = primary division) is asked in the (b) call, or alone in a second call on "defaults" or speed run.
+1. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named]; BYO also asks for the database name(s)
+2. **Build components** (multiSelect; [x] = default ON): [x] Company research · [ ] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app
+3. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [x] Governance (tags, masking, row access; requires RBAC) · [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables) · [ ] ML pipeline · [x] Full data-test suite (untick for core)
+4. **Focus** (only if the company has multiple business units): default = primary division
 
 If Governance is ticked without Standard RBAC, auto-add Standard RBAC and note it in the spec echo: "Governance requires RBAC — Standard RBAC auto-selected."
 
-**(b) Optional details form** (skip on "defaults" and on speed run; every field pre-filled with its default): database name, warehouse size, data size (scratch; default medium), workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline.
+**(b) Optional details form** (skip on "defaults"; every field pre-filled with its default): database name, warehouse size, data size (scratch; default medium), workdir, history length, key source systems, demo audience/roles, role-scoped agent persona, 3-5 must-answer questions, search doc types, app title, template, tabs, brand colors, logo source, tone/tagline.
 
 **Runtime detection** (before writing the spec): follow `shared/conventions.md` § Runtime detection. Check the `Platform` from the CoCo `<env>` block: `darwin`/`win32` → `local`; `linux` → `snowflake`. If ambiguous, ask once (this is part of STOP 1). When `snowflake`: tell the user plainly that there is no persistent local filesystem, so artifacts will be saved to `@<DB>.PUBLIC.ARTIFACTS` — list them: demo spec, research brief, SQL log, setup + teardown SQL, test queries, architecture diagram HTML, and the app source (zipped) plus the deployed app URL.
 
@@ -86,7 +97,7 @@ BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then P
 
 `Speed run: on` in the spec means every phase favors speed over data integrity and test coverage. Default off. Each phase reads the flag from the spec and applies only the lines that concern it:
 
-- **Intake:** main form only, no details form. Data size `small`. Full data-test suite forced off.
+- **Intake:** speed-run form only (§ Step 0), no details form. Data size `small`.
 - **Phase 1 research:** minimal: at most one web search, a short brief (industry, 3 personas, brand colors, source systems). Skip it if web search is unavailable.
 - **SQL:** run inline with `sql_execute`. Use file-first (`shared/execution-rules.md` § 1) only for one statement over ~50 KB. Still append every executed statement to the SQL log, so setup and teardown SQL exist.
 - **Row counts:** one `UNION ALL` count query after the dims and one after the facts, not one per INSERT. Still stop on a 0-row table.
