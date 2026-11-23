@@ -1,6 +1,6 @@
 skill_name: "demo-builder"
 skill_type: "internal"
-promotion_stage: "draft"     # move to "review" with 1+ tester -> publishes to Skills Catalog
+promotion_stage: "draft"     # already public in the Snowhouse catalog; "review" (1+ tester) is for Snowflake-Solutions promotion
 version: "1.1.0"
 authors:
   - "sfc-gh-rbacastow"
@@ -16,9 +16,12 @@ customer_impact:
     count: 0
     names: []
 
-evidence_links: []
+evidence_links:
+  - "snow://skill_catalog/USER$RBACASTOW.SKILL_SHARING.DEMO_BUILDER"   # Snowhouse catalog, READ to PUBLIC, discoverable
 
 notes: |
+  Published 2026-11-10: public in the Snowhouse skill catalog as USER$RBACASTOW.SKILL_SHARING.DEMO_BUILDER.
+  Install: cortex skill add snow://skill_catalog/USER$RBACASTOW.SKILL_SHARING.DEMO_BUILDER
   Thin orchestrator with one child skill per phase: research-company (1), generate-data (2),
   build-rbac (2b, standard RBAC), transform-govern (3), build-ml (4), build-ai-layer (5), build-architecture (6), build-demo-app (7),
   teardown-demo (T, on demand: confirmed, dependency-ordered drop of demo-created objects only).
