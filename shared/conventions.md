@@ -58,6 +58,7 @@ Artifacts to upload at the end (final assembly):
 | `/sql` | SQL log, setup SQL, teardown SQL, test queries |
 | `/research` | research brief `.md` (if produced) |
 | `/architecture` | `demo-architecture.html` |
+| `/storyline` | `{customer}_demo_storyline.md` |
 | `/app` | app source (zip or individual files) + deploy URL in a `.txt` |
 
 Upload with: `PUT file://{workdir}/{file} @<DB>.PUBLIC.ARTIFACTS/{subpath}/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;`
