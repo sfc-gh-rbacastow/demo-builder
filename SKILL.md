@@ -31,8 +31,8 @@ Each phase is its own skill, run sequentially in the main session. No background
 | 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if pipeline; no role/policy creation |
 | 4 | `build-ml/SKILL.md` | if ML pipeline |
 | 5 | `build-ai-layer/SKILL.md` | always; builds the approved plan, includes search docs + service; no stop |
-| 7 | `build-demo-app/SKILL.md` | if React app |
-| 6 | `build-architecture/SKILL.md` | if Architecture diagrams; runs after all objects exist |
+| 7 | `build-demo-app/SKILL.md` | if React app; 7.1-7.4 in background from GOLD, 7.5 deploy after Phase 6 |
+| 6 | `build-architecture/SKILL.md` | if Architecture diagrams; runs after Phase 5 (all data and AI objects exist) and before the app deploys, so the app ships with its Architecture page |
 | F | `shared/demo-storyline.md` | always; finalizer after the final verification gate, before the final summary |
 | T | `teardown-demo/SKILL.md` | on demand only ("tear down / clean up the demo"); never part of a build |
 
@@ -132,7 +132,7 @@ Speed run: draft the plan and write it to `## Plan` without stopping.
 
 Every phase runs sequentially in the main session, except the app track below.
 
-**App track (React app ON, every run):** when GOLD is loaded (end of Phase 3 on scratch, end of Phase 0 on BYO), launch `build-demo-app/SKILL.md` Steps 7.1-7.5 as a background subagent (`task`, `run_in_background: true`). Brief it with the spec path, the GOLD tables, the app query role, and the semantic view and agent names and app pages from `## Plan`. The subagent does not inherit this skill, so the brief must say: follow `build-demo-app/SKILL.md`, write logs under `{workdir}/logs/`, start the deploy as soon as the build passes, write only `### Phase 7`, never touch other phases' objects. The main thread continues 2b/2c/tests/4/5 and builds Phase 6 during the deploy. After Phase 5, run Step 7.6 in the main thread: climb the full verification ladder. The names are fixed by the plan, so there is no patch step. If the subagent failed, run Phase 7 inline as before.
+**App track (React app ON, every run):** when GOLD is loaded (end of Phase 3 on scratch, end of Phase 0 on BYO), launch `build-demo-app/SKILL.md` Steps 7.1-7.4 as a background subagent (`task`, `run_in_background: true`): scaffold, brand, tabs, routes, `npm install` and `tsc`. Brief it with the spec path, the GOLD tables, the app query role, and the semantic view and agent names and app pages from `## Plan`. The subagent does not inherit this skill, so the brief must say: follow `build-demo-app/SKILL.md`, write logs under `{workdir}/logs/`, **stop after Step 7.4 (do not deploy)**, write only `### Phase 7`, never touch other phases' objects. The main thread continues 2b/2c/tests/4/5, then builds Phase 6. The deploy waits for Phase 6 so the app ships with its Architecture tab: after Phase 6, copy `{workdir}/demo-architecture.html` to `{workdir}/app/public/architecture.html` (Architecture diagrams ON only), then run Step 7.5 (build and deploy) and Step 7.6 (verification ladder) in the main thread. The names are fixed by the plan, so there is no patch step. If the subagent failed, run Steps 7.1-7.4 inline first.
 
 ```
 Step 0 Intake ─► write spec                                  STOP 1 of 2
@@ -148,8 +148,8 @@ Step 0 Intake ─► write spec                                  STOP 1 of 2
                       pipeline:   3.1 SILVER DTs ─► 3.2 GOLD DTs ─► [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
                         └─► [4 ML if ticked]
                               └─► 5 AI layer from the plan: search docs ─► SV ─► search svc ─► agents
-                                    └─► 7 app: background since GOLD (scaffold → deploy); here only the ladder
-                                          └─► 6 architecture diagram (introspects all objects)
+                                    └─► 6 architecture diagram (introspects all objects; app 7.1-7.4 already built in background)
+                                          └─► 7 app: copy diagram to app/public/ ─► 7.5 deploy ─► 7.6 ladder
                                                 └─► final assembly ─► F demo storyline ─► final summary
 ```
 

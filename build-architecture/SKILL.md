@@ -1,16 +1,16 @@
 ---
 name: build-architecture
-description: "Child of demo-builder (Phase 6). Generate a single demo-architecture.html showing every Snowflake object the demo built, discovered by introspection (SHOW commands). Runs after all objects exist (after Phase 7 or at final assembly). Runs standalone given a demo spec .md path. Triggers: demo architecture diagram, demo architecture html, what did the demo build."
+description: "Child of demo-builder (Phase 6). Generate a single demo-architecture.html showing every Snowflake object the demo built, discovered by introspection (SHOW commands). Runs after Phase 5 and before the app deploys (Phase 7 Step 7.5), so the app ships the diagram as its Architecture tab. Runs standalone given a demo spec .md path. Triggers: demo architecture diagram, demo architecture html, what did the demo build."
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Intake` (components ticked), `## Environment`; all prior phases that ran must have written their `### Phase N` outputs. Runs after Phase 7 (app deployed) or at final assembly — every object must already exist so the diagram reflects reality.
+Requires: spec `## Intake` (components ticked), `## Environment`, `## App`; all prior phases that ran must have written their `### Phase N` outputs. Runs after Phase 5 (every data, governance and AI object exists) and before Phase 7 Step 7.5, so the app is the one consumer not yet deployed.
 Produces: `{workdir}/demo-architecture.html`. Writes `### Phase 6: Architecture diagram`.
 Standalone: point me at a demo spec .md.
 
 # Build Architecture (demo-builder Phase 6)
 
-Runs after all other phases (including Phase 7 app deploy, if selected) so every object exists. The diagram is built from real objects via SHOW commands, not from the plan.
+Runs after Phase 5 and before the app deploys. The diagram is built from real objects via SHOW commands, not from the plan; the app card is the one exception (see Step 6.1). The same file becomes the app's Architecture tab (`build-demo-app` Step 7.5 copies it to `app/public/architecture.html`).
 
 **Load** `references/architecture-html.md` for the layout spec, introspection queries, HTML rules, and object display conventions, and **start from** `assets/demo-architecture-model.html`: the approved model with every demo-specific value as a `{{TOKEN}}` and a comment block of layout rules. Kirkland sample of the finished look: `~/Desktop/Resources/templates/html/kirkland-demo-architecture-sample.html` (local reference only).
 
@@ -22,7 +22,8 @@ Run the SHOW commands from `references/architecture-html.md` § Introspection qu
 - Every schema that exists
 - Every object in each schema (tables, Dynamic Tables with target lag, views, semantic views, search services, agents, pipes, stages, tags, masking/row access/aggregation/projection policies, DMF references, database roles)
 - From the spec: `Key source systems` (or `Source databases` in BYO mode) and which `### Phase N` sections ran (for the build bar chips)
-- Account-level objects: warehouse, functional roles (`SHOW ROLES LIKE '<DB>_%'`), the app service (`SHOW APPLICATION SERVICES`: name, compute_pool, url) if Phase 7 ran hosted
+- Account-level objects: warehouse, functional roles (`SHOW ROLES LIKE '<DB>_%'`)
+- **App card (React app ON):** the service isn't deployed yet, so take the name from `## App` `Service` (or `app.yml` `name`), write "React app on SPCS" without a compute mode, and link the card title to `/` (inside the app, that's the app itself). After Step 7.5 deploys, update only the standalone `{workdir}/demo-architecture.html`: real URL from `SHOW APPLICATION SERVICES`, plus compute (serverless or managed pool). Standalone re-run after deploy: introspect the service as usual.
 
 ### Step 6.2: Generate the HTML
 

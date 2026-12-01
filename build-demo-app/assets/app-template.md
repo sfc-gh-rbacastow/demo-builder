@@ -332,8 +332,9 @@ export default function RootLayout({
 ````tsx
 "use client"
 import { useState } from "react"
-import { BarChart3, MessageCircle, X } from "lucide-react"
+import { BarChart3, Network, MessageCircle, X } from "lucide-react"
 import { DashboardTab } from "@/components/tabs/dashboard"
+import { ArchitectureTab } from "@/components/tabs/architecture"
 import { ChatSidebar } from "@/components/chat-sidebar"
 
 export const dynamic = "force-dynamic"
@@ -341,6 +342,8 @@ export const dynamic = "force-dynamic"
 const TABS = [
   { id: "dashboard", label: "Dashboard", icon: BarChart3 },
   // Add more tabs here: { id: "forecast", label: "Forecast", icon: TrendingUp },
+  // Architecture stays last; it renders public/architecture.html from Phase 6.
+  { id: "architecture", label: "Architecture", icon: Network },
 ] as const
 
 type TabId = (typeof TABS)[number]["id"]
@@ -370,6 +373,7 @@ export default function Home() {
         </nav>
         <div className="flex-1 overflow-auto p-6 bg-[var(--background)]">
           {activeTab === "dashboard" && <DashboardTab />}
+          {activeTab === "architecture" && <ArchitectureTab />}
         </div>
       </main>
 
@@ -1816,6 +1820,72 @@ export async function SessionCard() {
         ) : null}
       </CardContent>
     </Card>
+  )
+}
+````
+
+### FILE: components/tabs/architecture.tsx
+
+````tsx
+"use client"
+import { useEffect, useState } from "react"
+import { Card, CardContent } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+
+// Architecture tab: renders the Phase 6 diagram (public/architecture.html) inline.
+// The diagram keeps all its CSS under .sf-arch and has no scripts, so we take only
+// its <style> and <div class="sf-arch"> and drop everything else.
+type State = { status: "loading" } | { status: "missing" } | { status: "ready"; css: string; markup: string }
+
+function extract(html: string): { css: string; markup: string } | null {
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  const root = doc.querySelector(".sf-arch")
+  if (!root) return null
+  root.querySelectorAll("script, foreignObject, iframe").forEach((el) => el.remove())
+  root.querySelectorAll("*").forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      if (attr.name.startsWith("on")) el.removeAttribute(attr.name)
+    }
+    if (el.tagName.toLowerCase() === "a") {
+      el.setAttribute("target", "_blank")
+      el.setAttribute("rel", "noopener noreferrer")
+    }
+  })
+  const css = Array.from(doc.querySelectorAll("style"))
+    .map((s) => s.textContent ?? "")
+    .join("\n")
+  return { css, markup: root.outerHTML }
+}
+
+export function ArchitectureTab() {
+  const [state, setState] = useState<State>({ status: "loading" })
+
+  useEffect(() => {
+    fetch("/architecture.html", { cache: "no-store" })
+      .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+      .then((html) => {
+        const parts = extract(html)
+        setState(parts ? { status: "ready", ...parts } : { status: "missing" })
+      })
+      .catch(() => setState({ status: "missing" }))
+  }, [])
+
+  if (state.status === "loading") return <Skeleton className="h-[600px] w-full max-w-[1600px] mx-auto rounded-xl" />
+
+  if (state.status === "missing")
+    return (
+      <Card className="max-w-2xl mx-auto mt-12">
+        <CardContent className="py-10 text-center text-muted-foreground">
+          The architecture diagram has not been generated for this demo yet.
+        </CardContent>
+      </Card>
+    )
+
+  return (
+    <div className="max-w-[1800px] mx-auto rounded-xl bg-white p-2 shadow-sm">
+      <style>{state.css}</style>
+      <div dangerouslySetInnerHTML={{ __html: state.markup }} />
+    </div>
   )
 }
 ````

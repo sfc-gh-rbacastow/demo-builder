@@ -1,7 +1,7 @@
 # App Template (packed)
 
 `app-template.md` holds the whole Next.js 16 + React 19 + Tailwind v4 demo app
-scaffold (36 files) as plain text: each file is a `### FILE: <path>` heading
+scaffold (37 files) as plain text: each file is a `### FILE: <path>` heading
 followed by a fenced block with its exact contents.
 
 It is packed because the Snowflake skill catalog allows at most **50 files per

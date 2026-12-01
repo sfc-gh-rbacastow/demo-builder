@@ -91,7 +91,7 @@ Header `CONSUME, GOVERNED`. One card per consumer, curved `--sf-blue` arrows fan
 |---|---|---|
 | **Cortex Agent** (one card per agent, or one card listing ≤3) | agents exist | display name + "Investigations across sources" style one-liner from the agent's description |
 | **CoWork** | agents published to CoWork | "Ask in plain English" |
-| **<Customer> app** | app hosted | "React app on SPCS, serverless" (or "managed compute pool" on fallback), service name, "queries as `<DB>_ANALYST`" |
+| **<Customer> app** | React app ON | Before deploy (normal build): "React app on SPCS", service name from `## App`, title links to `/`. After deploy (standalone copy): add "serverless" or "managed compute pool", title links to the app URL |
 | **Local app** | local mode | "Local dev server — http://localhost:3000, not deployed" |
 | **Role-scoped view** | row access policy exists | "Same agent, own <filter key> data" |
 | **Semantic view / SQL** | always when an SV exists | "Cortex Analyst & BI tools" |
@@ -132,7 +132,7 @@ SELECT * FROM TABLE(<DB>.INFORMATION_SCHEMA.DATA_METRIC_FUNCTION_REFERENCES(REF_
 SHOW DATABASE ROLES IN DATABASE <DB>;
 SHOW ROLES LIKE '<DB>_%';
 SHOW WAREHOUSES LIKE '<WH>';
-SHOW APPLICATION SERVICES LIKE '<SERVICE>' IN SCHEMA <APP_DB>.<APP_SCHEMA>;  -- if hosted
+SHOW APPLICATION SERVICES LIKE '<SERVICE>' IN SCHEMA <APP_DB>.<APP_SCHEMA>;  -- only after deploy (standalone re-run); in-build the app card comes from the spec and links to /
 SELECT CURRENT_ORGANIZATION_NAME(), CURRENT_ACCOUNT_NAME();                 -- CoWork links
 ```
 
