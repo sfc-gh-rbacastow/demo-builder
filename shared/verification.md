@@ -32,9 +32,11 @@ After phases that create Snowflake objects, verify with SHOW or DESCRIBE:
 ### 2a. Architecture diagram content (if Architecture diagrams selected)
 
 After Phase 6, verify the architecture HTML reflects reality:
-- Every schema returned by `SHOW SCHEMAS IN DATABASE <DB>` (excluding INFORMATION_SCHEMA) appears as a labelled box in the HTML (grep for the schema name)
-- Every object type that has objects appears in its schema box: tables, Dynamic Tables, semantic views, agents, search services, tags, masking policies, stages, database roles
-- Account-level objects appear: warehouse name, the two functional role names granted to SYSADMIN (if RBAC ran), the database role hierarchy inside the database, app service name (if Phase 7 ran)
+- Each medallion layer that exists (RAW → Bronze, SILVER → Silver, GOLD → Gold) appears as a layer card, and no card is drawn for a layer that wasn't built
+- Every agent, semantic view, Cortex Search service, masking / row access policy and tag name appears (grep for the names)
+- Sources column lists the spec's `Key source systems` (or BYO source databases); Consume column shows the app service name (if Phase 7 ran) and a CoWork link per agent
+- No `<script`, and every CSS selector is scoped under `.sf-arch`
+- No unfilled model tokens: `grep -c '{{' {workdir}/demo-architecture.html` returns 0 (the file starts from `build-architecture/assets/demo-architecture-model.html`)
 - **Color palette check:** extract all hex colors from the HTML and verify only the allowed Snowflake Corporate 2024 palette is used:
 ```bash
 grep -oiE '#[0-9a-f]{3,8}' {workdir}/demo-architecture.html | tr '[:lower:]' '[:upper:]' | sort -u
@@ -102,6 +104,10 @@ Do not retry more than once. Do not silently continue past a failed verification
 ### 7. Final summary must state UI verification level (if Phase 7 ran)
 
 The final summary must state which rung of the app verification ladder (`build-demo-app/SKILL.md` § Step 7.6) was reached. Never claim the app works without verifying at least rung 3 (agent smoke test). If the browser is unavailable, say so and ask the user to confirm.
+
+### 7a. Demo storyline (Phase F)
+
+`{customer}_demo_storyline.md` exists and has the one-line story, at least 2 insights with numbers, and a demo flow. When React app is ON and Phase 7 passed, it also has an App clickthrough section. Every number in it must come from a query logged under `-- Phase F` in the SQL log. A failure here is reported in the final summary but never blocks it.
 
 ### 7. Teardown (Phase T)
 

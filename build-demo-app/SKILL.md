@@ -10,7 +10,7 @@ Standalone: point me at a demo spec .md.
 
 # Build Demo App (demo-builder Phase 7)
 
-Deploy a branded React app to Snowflake App Runtime. Phase 6 (architecture diagram) can run while the app deploys — they don't depend on each other.
+Deploy a branded React app to Snowflake App Runtime. When Architecture diagrams is ON, Phase 6 runs before the deploy (Step 7.5) so the app ships with its Architecture tab.
 
 ## When to Use
 
@@ -26,13 +26,13 @@ Deploy a branded React app to Snowflake App Runtime. Phase 6 (architecture diagr
 
 **Load** `references/react-app-patterns.md`.
 
-**Order is fixed:** the app runs after Phase 5 (AI layer). Phase 6 (architecture diagram) can run in parallel while the app deploys.
+**Order is fixed:** Steps 7.1-7.4 can start once GOLD is loaded; Step 7.5 (deploy) runs after Phase 5 and, when Architecture diagrams is ON, after Phase 6.
 
 ## Workflow
 
 ### Phase 7: React app (last build step)
 
-demo-builder runs Steps 7.1-7.5 as a background subagent once GOLD is loaded, using the semantic view and agent names and pages from the spec's `## Plan` (`../SKILL.md` § Phase Order, App track). Step 7.6 runs after Phase 5: climb the ladder. Standalone, start after Phase 5 is complete. Phase 6 (architecture diagram) can run during the deploy wait.
+demo-builder runs Steps 7.1-7.4 as a background subagent once GOLD is loaded, using the semantic view and agent names and pages from the spec's `## Plan` (`../SKILL.md` § Phase Order, App track). The subagent stops before deploying. After Phase 5 and Phase 6, the main thread copies the diagram into the app, then runs Step 7.5 (deploy) and Step 7.6 (ladder). Standalone, start after Phase 5 is complete, and run Phase 6 first if a diagram is wanted.
 
 ### Where the app runs
 
@@ -48,7 +48,7 @@ The app template is packed into one plain-text file, `<SKILL_DIR>/assets/app-tem
 python3 <SKILL_DIR>/assets/unpack_template.py <SKILL_DIR>/assets/app-template.md {workdir}/app
 ```
 
-It prints the file count (36). The template provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA, a theme toggle, a Snowflake SDK helper, and `app.yml`.
+It prints the file count (37). The template provides Next.js 16 + React 19 + Tailwind v4 + shadcn/ui, the SSE chatbot (thought process, typewriter, Vega-Lite charts, data tables, chat history), a tab-based SPA with an Architecture tab, a theme toggle, a Snowflake SDK helper, and `app.yml`.
 
 > **Contributors:** never hand-edit `app-template.md`. Unpack, edit the real files, then pack:
 > ```bash
@@ -95,12 +95,20 @@ If the grep returns nothing, the CSS may come from a CDN on another domain: fetc
 
 Build the tabs listed in `## App` (default Chat + Dashboard + template defaults), tied to the persona outcomes in `## Personas & questions`, e.g. Dashboard, Forecast (if ML), What-If, Model Performance (if ML), Inventory, Customer Analytics. Each view has a component and an API route.
 
+**Architecture tab** (template default, always last): `components/tabs/architecture.tsx` fetches `public/architecture.html`, keeps only its `.sf-arch` styles and markup (no scripts or `on*` handlers, links open in a new tab) and renders it inline. It needs no API route or SQL. Keep it when Architecture diagrams is ON; when OFF, remove the tab entry and component. If the file is missing it shows "not generated yet", so a build before Phase 6 still compiles.
+
 ### Step 7.4: Update API routes
 
 - `/api/agent/route.ts` — agent FQN and database references
 - `/api/dashboard/route.ts` and others — SQL against the customer's gold tables
 
 ### Step 7.5: Build and deploy
+
+**Architecture page first** (Architecture diagrams ON): Phase 6 must be done. Copy the diagram into the app, then check it landed:
+```bash
+cp {workdir}/demo-architecture.html {workdir}/app/public/architecture.html && grep -c 'class="sf-arch"' {workdir}/app/public/architecture.html
+```
+The app's URL doesn't exist until the first deploy, so in this copy the app card links to `/` (Phase 6 writes it that way). After deploy, put the real URL in the standalone `{workdir}/demo-architecture.html` only.
 
 **Use `npm install` (not `npm ci`)** — the template may not have a lockfile. Make sure `app.yml`'s install step also uses `npm install`.
 
@@ -128,7 +136,7 @@ snow app deploy --connection <conn> > {workdir}/logs/deploy.log 2>&1; echo EXIT 
 
 Serverless apps have **no event table**: logs come from `snow app events` with no time window, or `SYSTEM$GET_APPLICATION_SERVICE_LOGS`, plus `DESCRIBE APPLICATION SERVICE` for status. CPU, memory and restart history aren't available.
 
-Re-test the connection immediately before `snow app deploy` (foreground, never backgrounded): a cached browser token may have expired since preflight. If it fails or opens a browser login, stop and ask the user to run `! snow connection test --connection <conn>` or switch to a PAT/keypair connection, then re-test. Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it runs:** build the Phase 6 architecture diagram and assemble runbooks. Poll deploy status with `tail -3 {workdir}/logs/deploy.log`.
+Re-test the connection immediately before `snow app deploy` (foreground, never backgrounded): a cached browser token may have expired since preflight. If it fails or opens a browser login, stop and ask the user to run `! snow connection test --connection <conn>` or switch to a PAT/keypair connection, then re-test. Deploy takes ~4-5 min (server-side build + endpoint provisioning). **While it runs:** assemble the runbooks and write the Phase F storyline. Poll deploy status with `tail -3 {workdir}/logs/deploy.log`.
 
 **Route file rule:** Next.js route files (`app/api/*/route.ts`) may only export HTTP handlers (`GET`, `POST`, etc.) and `config`. Never export helper functions or constants from route files — put them in `lib/`.
 
@@ -161,7 +169,7 @@ After deploy, climb this ladder and report the highest rung reached in the Phase
 1. **Events check:** `snow app events` (no time window) shows `Ready` with no stack traces, and `DESCRIBE APPLICATION SERVICE` shows it running. Serverless has no event table, so use live logs only. (Hosted only; skipped in local mode.)
 2. **API SQL check:** each API route's SQL executes directly in Snowflake and returns the expected KPI values.
 3. **Agent smoke test:** each agent answers a sample question via `DATA_AGENT_RUN` (see `../build-ai-layer/references/ai-layer.md` § Agent Smoke Test).
-4. **Browser screenshot:** a browser snapshot shows tabs rendered and KPIs non-empty, with no console errors.
+4. **Browser screenshot:** a browser snapshot shows tabs rendered and KPIs non-empty, with no console errors. When Architecture diagrams is ON, the Architecture tab shows the diagram (not the "not generated yet" card).
 5. **Chat verification:** the chat panel streams an answer with a chart in the browser.
 
 If rungs 4-5 are not possible (browser unavailable, per the spec's preflight results), say so and ask the user to load the URL and confirm: "The app is deployed at `<URL>`. I verified rungs 1-3 (events, API SQL, agent smoke test). Browser tools are unavailable, so I could not verify the UI renders correctly. Please open the URL and confirm the tabs, KPIs, and chat panel work." Never claim the app works without at least rung 3.

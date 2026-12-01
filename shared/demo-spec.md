@@ -114,6 +114,7 @@ Deliberate patterns baked into the generated data. Each signal has a table/colum
 ### Phase 5: AI layer
 ### Phase 7: Demo app
 ### Phase 6: Architecture diagram
+### Phase F: Demo storyline
 ### Phase T: Teardown (only after a teardown run)
 ```
 

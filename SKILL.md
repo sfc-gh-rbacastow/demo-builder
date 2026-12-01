@@ -31,8 +31,9 @@ Each phase is its own skill, run sequentially in the main session. No background
 | 3 | `transform-govern/SKILL.md` | scratch, always; 3.1-3.2 only if pipeline; no role/policy creation |
 | 4 | `build-ml/SKILL.md` | if ML pipeline |
 | 5 | `build-ai-layer/SKILL.md` | always; builds the approved plan, includes search docs + service; no stop |
-| 7 | `build-demo-app/SKILL.md` | if React app |
-| 6 | `build-architecture/SKILL.md` | if Architecture diagrams; runs after all objects exist |
+| 7 | `build-demo-app/SKILL.md` | if React app; 7.1-7.4 in background from GOLD, 7.5 deploy after Phase 6 |
+| 6 | `build-architecture/SKILL.md` | if Architecture diagrams; runs after Phase 5 (all data and AI objects exist) and before the app deploys, so the app ships with its Architecture page |
+| F | `shared/demo-storyline.md` | always; finalizer after the final verification gate, before the final summary |
 | T | `teardown-demo/SKILL.md` | on demand only ("tear down / clean up the demo"); never part of a build |
 
 Orchestration rule: before each phase, check that its `Requires:` line is satisfied by the spec. If anything is missing, stop and report it. Never pass context through conversation memory: phases read and write the spec.
@@ -110,6 +111,7 @@ BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then P
 - **Phase 5:** 8-10 plan questions as VQRs, no per-VQR pre-tests, one `call_cortex_analyst` smoke test.
 - **Artifacts:** no uploads to `@<DB>.PUBLIC.ARTIFACTS` on `local`; on `snowflake` upload only the spec and the setup and teardown SQL. Create the stage only when something needs it.
 - **App track:** always used (see Phase Order). The ladder stops at rung 3 plus one chat answer.
+- **Phase F storyline:** short form (see `shared/demo-storyline.md` § Speed run).
 - **Final summary:** say plainly that this was a speed run and which tests and checks were skipped.
 
 ## Step 1.5: Plan approval (STOP 2 of 2)
@@ -130,7 +132,7 @@ Speed run: draft the plan and write it to `## Plan` without stopping.
 
 Every phase runs sequentially in the main session, except the app track below.
 
-**App track (React app ON, every run):** when GOLD is loaded (end of Phase 3 on scratch, end of Phase 0 on BYO), launch `build-demo-app/SKILL.md` Steps 7.1-7.5 as a background subagent (`task`, `run_in_background: true`). Brief it with the spec path, the GOLD tables, the app query role, and the semantic view and agent names and app pages from `## Plan`. The subagent does not inherit this skill, so the brief must say: follow `build-demo-app/SKILL.md`, write logs under `{workdir}/logs/`, start the deploy as soon as the build passes, write only `### Phase 7`, never touch other phases' objects. The main thread continues 2b/2c/tests/4/5 and builds Phase 6 during the deploy. After Phase 5, run Step 7.6 in the main thread: climb the full verification ladder. The names are fixed by the plan, so there is no patch step. If the subagent failed, run Phase 7 inline as before.
+**App track (React app ON, every run):** when GOLD is loaded (end of Phase 3 on scratch, end of Phase 0 on BYO), launch `build-demo-app/SKILL.md` Steps 7.1-7.4 as a background subagent (`task`, `run_in_background: true`): scaffold, brand, tabs, routes, `npm install` and `tsc`. Brief it with the spec path, the GOLD tables, the app query role, and the semantic view and agent names and app pages from `## Plan`. The subagent does not inherit this skill, so the brief must say: follow `build-demo-app/SKILL.md`, write logs under `{workdir}/logs/`, **stop after Step 7.4 (do not deploy)**, write only `### Phase 7`, never touch other phases' objects. The main thread continues 2b/2c/tests/4/5, then builds Phase 6. The deploy waits for Phase 6 so the app ships with its Architecture tab: after Phase 6, copy `{workdir}/demo-architecture.html` to `{workdir}/app/public/architecture.html` (Architecture diagrams ON only), then run Step 7.5 (build and deploy) and Step 7.6 (verification ladder) in the main thread. The names are fixed by the plan, so there is no patch step. If the subagent failed, run Steps 7.1-7.4 inline first.
 
 ```
 Step 0 Intake ─► write spec                                  STOP 1 of 2
@@ -146,9 +148,9 @@ Step 0 Intake ─► write spec                                  STOP 1 of 2
                       pipeline:   3.1 SILVER DTs ─► 3.2 GOLD DTs ─► [2c GOVERNANCE if ticked] ─► 3.3 GOLD tests
                         └─► [4 ML if ticked]
                               └─► 5 AI layer from the plan: search docs ─► SV ─► search svc ─► agents
-                                    └─► 7 app: background since GOLD (scaffold → deploy); here only the ladder
-                                          └─► 6 architecture diagram (introspects all objects)
-                                                └─► final assembly + review
+                                    └─► 6 architecture diagram (introspects all objects; app 7.1-7.4 already built in background)
+                                          └─► 7 app: copy diagram to app/public/ ─► 7.5 deploy ─► 7.6 ladder
+                                                └─► final assembly ─► F demo storyline ─► final summary
 ```
 
 Skip rules: Company research OFF → skip 1. Standard RBAC OFF → skip 2b (AI-layer grants then go to ACCOUNTADMIN only). Governance OFF → skip 2c. Governance requires RBAC: selecting Governance at intake auto-selects Standard RBAC. ML OFF → skip 4. Cortex Search OFF → skip search docs and search service in Phase 5. Architecture OFF → skip 6. React app OFF → skip 7. Full data pipeline OFF → no RAW/SILVER, skip 2.4, 3.1, 3.2; GOLD generated directly. Phase 3 is never skipped on scratch.
@@ -169,6 +171,8 @@ Assemble `{customer}_demo_setup.sql` and `{customer}_demo_teardown.sql` from `{w
 
 **Run the final verification gate:** check all expected files exist, all expected objects exist, no unfilled placeholders in the app.
 
+**Phase F: Demo storyline (finalizer, always):** run `shared/demo-storyline.md`. It writes `{workdir}/{customer}_demo_storyline.md` for the SE: what the synthetic data shows in the customer's business terms (each term glossed for a non-expert), the 3-4 insights worth highlighting, with numbers from queries run now, a recommended demo flow, and the app clickthrough when React app is ON. A failure here never blocks the final summary. Note it and continue.
+
 **If `Runtime: snowflake`:** upload every artifact to the stage:
 ```sql
 PUT file://{workdir}/{customer}_demo_spec.md @<DB>.PUBLIC.ARTIFACTS/spec/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
@@ -178,12 +182,15 @@ PUT file://{workdir}/{customer}_demo_teardown.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AU
 PUT file://{workdir}/{customer}_test_queries.sql @<DB>.PUBLIC.ARTIFACTS/sql/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 PUT file://{workdir}/research-{customer}.md @<DB>.PUBLIC.ARTIFACTS/research/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 PUT file://{workdir}/demo-architecture.html @<DB>.PUBLIC.ARTIFACTS/architecture/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+PUT file://{workdir}/{customer}_demo_storyline.md @<DB>.PUBLIC.ARTIFACTS/storyline/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 PUT file://{workdir}/app.zip @<DB>.PUBLIC.ARTIFACTS/app/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
 ```
 
 Then run `LIST @<DB>.PUBLIC.ARTIFACTS;` and include the stage paths in the final summary.
 
 Present in one message. **First line:** the app URL with the warm-up note ("allow about 5 minutes after deploy for the URL to respond"), or, if Phase 7 ran in local mode, `App: local mode` with `http://localhost:3000` and its limits (local only, not shareable, stops when the terminal closes, not hosted in Snowflake).
+
+**Then the storyline:** the one-line story and the demo flow steps from `{customer}_demo_storyline.md`, inline (see `shared/demo-storyline.md` § Final summary hook).
 
 **Agent links** (used in the Links block): get `<org>` and `<account>` from `SELECT LOWER(CURRENT_ORGANIZATION_NAME()), LOWER(CURRENT_ACCOUNT_NAME());` and list each agent with:
 - Snowsight Agents: `https://app.snowflake.com/<org>/<account>/#/agents`, then select `<AGENT_NAME>` (AI & ML > Agents)
@@ -196,11 +203,11 @@ Then: the chatbot check, the stage listing (if hosted), and any failed or defaul
 **End with one `Links` block**, the last thing in the message, listing together:
 - **App:** the app URL with the warm-up note, or `App: local mode` with `http://localhost:3000` (omit if React app was off)
 - **Agents:** for each agent, its Snowsight and Snowflake CoWork links as above
-- **Files:** spec, setup SQL, teardown SQL, architecture diagram, research brief, test queries, as clickable absolute `file://` paths on `local`, or `@<DB>.PUBLIC.ARTIFACTS/...` stage paths on `snowflake`. Skip any file that wasn't produced.
+- **Files:** demo storyline, spec, setup SQL, teardown SQL, architecture diagram, research brief, test queries, as clickable absolute `file://` paths on `local`, or `@<DB>.PUBLIC.ARTIFACTS/...` stage paths on `snowflake`. Skip any file that wasn't produced.
 
 ## Output
 
-Scratch produces every item selected at intake; BYO produces 5-12.
+Scratch produces every item selected at intake; BYO produces 5-13.
 1. Database with GOLD and ANALYTICS (+ RAW, SILVER, ML when ticked)
 2. Synthetic data, 2-3 years, PK/FK declared: in GOLD by default, in RAW only with pipeline
 3. SILVER Dynamic Tables (cleaning: dedup, NULL handling, casts, derived columns) and GOLD Dynamic Tables, only with pipeline
@@ -213,6 +220,7 @@ Scratch produces every item selected at intake; BYO produces 5-12.
 10. Branded React app on Snowflake App Runtime, an APPLICATION SERVICE on Snowpark Container Services (if selected), built last; last-resort local mode (`npm run dev` on localhost) only when the snow connection can't be fixed
 11. `{customer}_demo_setup.sql`
 12. `{customer}_demo_teardown.sql`
+13. `{customer}_demo_storyline.md`: the SE's story, demo flow and app clickthrough
 
 The demo spec at `{workdir}/{customer}_demo_spec.md` records everything and lets any phase be re-run alone.
 
