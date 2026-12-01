@@ -36,6 +36,7 @@ After Phase 6, verify the architecture HTML reflects reality:
 - Every agent, semantic view, Cortex Search service, masking / row access policy and tag name appears (grep for the names)
 - Sources column lists the spec's `Key source systems` (or BYO source databases); Consume column shows the app service name (if Phase 7 ran) and a CoWork link per agent
 - No `<script`, and every CSS selector is scoped under `.sf-arch`
+- No unfilled model tokens: `grep -c '{{' {workdir}/demo-architecture.html` returns 0 (the file starts from `build-architecture/assets/demo-architecture-model.html`)
 - **Color palette check:** extract all hex colors from the HTML and verify only the allowed Snowflake Corporate 2024 palette is used:
 ```bash
 grep -oiE '#[0-9a-f]{3,8}' {workdir}/demo-architecture.html | tr '[:lower:]' '[:upper:]' | sort -u

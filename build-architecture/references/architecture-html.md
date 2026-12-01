@@ -4,36 +4,36 @@
 
 Produce one self-contained HTML file (`demo-architecture.html`) that explains the demo the way an SE would draw it on a whiteboard: where the data comes from, how it lands and is refined in Snowflake, how it is governed, and who consumes it. Every object shown inside the Snowflake column is discovered by introspection (SHOW commands), not taken from the plan, so the diagram cannot drift from what was built. The Sources column is the only part taken from the spec, and it is labelled as simulated when the data is synthetic.
 
+## Model
+
+Start from `../assets/demo-architecture-model.html`. It is the approved design with every demo-specific value as a `{{TOKEN}}`; its header comment lists the layout rules. The sections below say what each part means and where its values come from. Where they disagree with the model on geometry, the model wins.
+
 ## Layout
 
-Four columns, left to right, plus a top build bar and a footer strap. Readable at 1200px and up; at the 1600px design width the columns are roughly 18% | 12% | 52% | 18%.
+Three columns plus an Ingest card, then a footer strap. No build bar. Canvas `viewBox="0 124 1800 876"`: Sources x 20-300, Ingest centred at x 415, Snowflake panel x 530-1300 (y 164-904), Consume x 1530-1780. The ~230px gaps on both sides of the panel are equal.
 
 ```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ [</>] Cortex Code — Built every layer, end to end                            │
-│        • DDL • Synthetic data • DQ rules • Dynamic tables • Policies         │
-│        • Semantic view • Cortex Agent • App            (chips = phases run)  │
-└──────────────────────────────────────────────────────────────────────────────┘
- SOURCES        INGEST         ┌──────────── ❄ SNOWFLAKE ─────────────┐  CONSUME, GOVERNED
-┌──────────┐   ┌──────────┐    │ ┌────────┐ Dynamic ┌────────┐ Modeled ┌───────┐ │ ┌──────────────┐
-│ System A │──►│ method 1 │──► │ │ BRONZE │──────►  │ SILVER │──────►  │ GOLD  │ │►│ Cortex Agent │
-│ System B │   │ method 2 │    │ │ n tbls │         │ DTs    │         │ tbls  │ │ │ CoWork       │
-│ System C │   └──────────┘    │ └────────┘         └────────┘         │ ●SV   │ │ │ React app    │
-│ …        │                   │      ┊                  ┊              └───────┘ │ │ Roles        │
-└──────────┘                   │ ┌ Data quality ┐ ┌ Governance, Horizon ───────┐│ └──────────────┘
-                               │ │ DQ gates on  │ │ ● Row access ● Masking     ││
-                               │ │ Bronze/Silver│ │ ● Tags ● Access roles      ││
-                               │ └──────────────┘ └────────────────────────────┘│
-                               │ ── tooling row: Dynamic Tables · Cortex Search · Snowpark … ──│
-                               └────────────────────────────────────────────────┘
-        Fully managed | Cross-cloud | Interoperable | Secure | Governed
+ SOURCES        INGEST         ┌──────────── [snowflake logo] ────────────┐        CONSUME, GOVERNED
+┌──────────┐                  │ ┌────────┐      ┌────────┐      ┌───────┐ │      ┌──────────────┐
+│ System A │──┐               │ │ BRONZE │────► │ SILVER │────► │ GOLD  │ │  ┌──►│ Cortex Agent │
+│ System B │──┤  ┌──────────┐  │ └────────┘      └────────┘      └───────┘ │  ├──►│ CoWork       │
+│ System C │──┼─►│ method   │─►│ ┌ Data quality ┐ ┌ Governance, Horizon ────┐│●─┼──►│ App          │
+│ …        │──┘  └──────────┘  │ └──────────────┘ └───────────────────────┘│  └──►│ Roles / SV   │
+└──────────┘                  │ ── tooling row: Dynamic Tables · Cortex Analyst … ──   │      └──────────────┘
+                              └─────────────────────────────────────────────┘
+                  Fully managed | Cross-cloud | Interoperable | Secure | Governed
 ```
 
-### 1. Cortex Code build bar (top, full width)
+**Spacing rules:**
+- Sources and Consume cards are 100px tall and spread evenly over the panel height: first card top = 164, last card bottom = 904, equal gaps. `top[i] = 164 + i * (100 + (740 - n*100) / (n - 1))`.
+- The Ingest card is centred horizontally in the Sources-to-panel gap and vertically on the panel's middle (y 534). Every source line ends at its left edge; one arrow runs from its right edge into Bronze.
+- Every Consume arrow starts at one hub point, the panel's right-edge midpoint (1300, 534), and fans out to each card's vertical centre.
+- Medallion cards are 190 wide with 70px gaps and plain arrows between them: no `Dynamic` / `Modeled` labels, no dashed connectors from the layers to the panels below.
+- Long names (semantic view, agents) go on their own monospace line, never inside a chip.
 
-- White rounded card, thin `--sf-blue` border, icon tile on the left (a `</>` glyph in white on `--sf-purple`).
-- Title **Cortex Code**, subtitle **Built every layer, end to end**.
-- Chips to the right, one per phase that actually ran (read the spec's `### Phase N` statuses; omit skipped phases): `DDL`, `Synthetic data` (or `BYO data` in BYO mode), `Data tests`, `DQ rules` (only if DMFs are attached), `Dynamic tables`, `Policies`, `Semantic view`, `Cortex Search`, `Cortex Agent`, `App`. Chip = pill, `--sf-panel` fill, small `--sf-mid-blue` dot, bold 11px text.
+**Icons:** use the Snowflake 2026 icon deck, unlabeled set (`~/Desktop/Resources/templates/icons/2026_icons_deck/all_unlabeled_icons/svg/`; the labeled set bakes in an unreadable caption). Inline each icon once as a `<symbol>` (map near-miss shades such as `#105780` / `#2AB5E8` to the palette) and place it with `<use>` on a light `--sf-panel` tile. The model already carries the common set: `data-applications`, `document`, `users-multiple`, `financial`, `user-2`, `sql`, `database`, `dynamic-tables`, `snowflake-tables`, `check`, `snowflake-horizon`, `snowflake-cortex`, `ai`, `snowpark-containers`, `gen2-warehouse`, `snowflake-cowork`, `web-app`, `role`, `view`. Swap a source icon for a closer match from the deck when one exists (e.g. `iot`, `spreadsheet-1`, `kafka-connectors`).
+
+**Logo:** the panel header is the real Snowflake logo (`snowflake-logo-blue.png`, embedded as a `data:image/png;base64` URI, ~143×34), never the ❄ character.
 
 ### 2. SOURCES column
 
@@ -73,10 +73,10 @@ Rounded container, `--sf-panel` fill, thin `--sf-blue` border, a snowflake glyph
 - Bronze and Gold cards: white, 2px `--sf-orange` border, orange icon tile (database glyph for Bronze, a 4-square grid glyph for Gold). Silver: white, 2px `--sf-mid-blue` border, layered glyph.
 - Card title bold ~26px `--sf-midnight`; subtitle ~13px `--sf-gray`.
 - Under each card, a 3-bullet gray list (image 2 style), filled from real facts: e.g. Bronze "Immutable · Full history · Source-aligned"; Silver "Deduped · Conformed · Validated"; Gold "Aggregated · Business-ready · `TARGET_LAG` = …" (use the real target lag from `SHOW DYNAMIC TABLES`).
-- Arrows between cards: straight `--sf-blue` line with arrowhead, labelled `Dynamic` (RAW→SILVER, when SILVER objects are DTs) and `Modeled` (SILVER→GOLD). If GOLD is plain tables loaded by the generator, label the arrow `Loaded`.
+- Arrows between cards: straight `--sf-blue` line with arrowhead, no text label.
 - **No pipeline** (synthetic data straight into GOLD): draw only the Gold card, wider, with the ingest arrow going straight into it. Do not draw empty Bronze/Silver placeholders.
 
-**Panels row** (below the medallion row, dashed `--sf-blue` connectors from the layer cards they apply to):
+**Panels row** (below the medallion row, no connectors from the layer cards):
 
 - **Data quality** — check-circle icon. Body: "DQ gates on <layers>" plus the DMF / data-test names found (`SHOW DATA METRIC FUNCTIONS`, `INFORMATION_SCHEMA.DATA_METRIC_FUNCTION_REFERENCES`, and the Phase 2 test report). Omit the panel if no DMFs and no tests ran.
 - **Governance, Horizon** — shield icon, subtitle "Enforced on every layer". Chips, one per real object type: `Row access by <filter key>` (row access policies), `PII masking` / `<tag> masking` (masking policies), `Aggregation policy`, `Projection policy`, `Tags: <names>`, `Access roles R → RW → DDL`, `Functional roles <DB>_ANALYST / <DB>_ENGINEER`. Only chips for objects that exist.
@@ -85,7 +85,7 @@ Rounded container, `--sf-panel` fill, thin `--sf-blue` border, a snowflake glyph
 
 ### 5. CONSUME, GOVERNED column
 
-Header `CONSUME, GOVERNED`. One card per consumer, curved `--sf-blue` arrows fanning out from the Gold card (or panel edge) to each:
+Header `CONSUME, GOVERNED`. One card per consumer, curved `--sf-blue` arrows fanning out from the panel's right-edge midpoint to each:
 
 | Card | When | Body |
 |---|---|---|
@@ -106,9 +106,9 @@ A centred pill, `--sf-panel` fill: `Fully managed | Cross-cloud | Interoperable 
 
 Render the whole diagram as one `<svg viewBox="0 0 1600 H" width="100%">` built from `<rect>`, `<text>` and `<path>` (no `<foreignObject>`). Coordinates are then exact, arrows meet card edges, and the diagram scales to any width without JS.
 
-- Curved fans (sources → ingest → Bronze, Gold → consumers): cubic Bézier `<path>`s.
+- Curved fans (sources → ingest, panel hub → consumers): cubic Bézier `<path>`s.
 - Medallion flow: straight lines with a `marker-end` arrowhead.
-- Stroke `--sf-blue`, width 1.5–2, no fill; dashed (`stroke-dasharray="4 4"`) for layer → panel links.
+- Stroke `--sf-blue`, width 1.5–2, no fill. No dashed connectors.
 - Wrap text yourself into `<tspan>` lines (max ~28 characters per line for card subtitles).
 
 ## Introspection queries
@@ -140,7 +140,7 @@ Group long lists: a card shows the count and at most 4 names, then `+ N more`.
 
 ## HTML rules
 
-- **Self-contained:** inline `<style>` and inline SVG only. No external CSS, fonts, images, CDNs, or JavaScript.
+- **Self-contained:** inline `<style>` and inline SVG only, plus the logo as a `data:` URI. No external CSS, fonts, images, CDNs, or JavaScript.
 - **Must also render as a fragment.** Put all diagram markup inside one `<div class="sf-arch">` and scope every CSS rule under `.sf-arch`, so the same markup can be dropped into the demo app's Architecture page later without leaking styles.
 - **Accessibility:** `<title>` and `aria-label` on the root SVG; real text, not text-as-path.
 
@@ -159,7 +159,7 @@ Only these hex values may appear. **Never customer brand colors.**
   --sf-star-blue: #75CDD7; /* Cortex Search / AI accents */
   --sf-orange: #FF9F36;    /* Bronze and Gold borders and icons */
   --sf-pink: #D45B90;      /* governance shield accent */
-  --sf-purple: #7D44CF;    /* Cortex Code tile, app accent */
+  --sf-purple: #7D44CF;    /* app accent */
 }
 ```
 

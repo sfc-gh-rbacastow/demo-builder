@@ -12,7 +12,7 @@ Standalone: point me at a demo spec .md.
 
 Runs after all other phases (including Phase 7 app deploy, if selected) so every object exists. The diagram is built from real objects via SHOW commands, not from the plan.
 
-**Load** `references/architecture-html.md` for the layout spec, introspection queries, HTML rules, and object display conventions.
+**Load** `references/architecture-html.md` for the layout spec, introspection queries, HTML rules, and object display conventions, and **start from** `assets/demo-architecture-model.html`: the approved model with every demo-specific value as a `{{TOKEN}}` and a comment block of layout rules. Kirkland sample of the finished look: `~/Desktop/Resources/templates/html/kirkland-demo-architecture-sample.html` (local reference only).
 
 ## Workflow
 
@@ -26,11 +26,11 @@ Run the SHOW commands from `references/architecture-html.md` § Introspection qu
 
 ### Step 6.2: Generate the HTML
 
-Build a single self-contained `{workdir}/demo-architecture.html` following `references/architecture-html.md`, as a left-to-right flow:
-- **Cortex Code build bar** across the top, one chip per phase that ran
-- **Sources** column (spec `Key source systems`, marked simulated for synthetic data; source databases in BYO mode) → **Ingest** column (how data really landed: generator, Snowpipe, COPY, streaming, or in place)
-- **Snowflake** panel: Bronze → Silver → Gold cards (RAW / SILVER / GOLD, arrows labelled `Dynamic` / `Modeled`; only layers that exist), then **Data quality** and **Governance, Horizon** panels with one chip per real policy/tag/role type, then a tooling row of features used
-- **Consume, governed** column: agents (CoWork links), CoWork, the app (serverless SPCS or fallback pool, or local mode), role-scoped views, semantic view
+Copy `assets/demo-architecture-model.html` to `{workdir}/demo-architecture.html` and fill every `{{TOKEN}}` from introspection, following `references/architecture-html.md`, as a left-to-right flow:
+- **Sources** column (spec `Key source systems`, marked simulated for synthetic data; source databases in BYO mode) → **Ingest** card centred between Sources and the panel (how data really landed: generator, Snowpipe, COPY, streaming, or in place)
+- **Snowflake** panel with the real logo: Bronze → Silver → Gold cards (RAW / SILVER / GOLD, plain arrows, no labels; only layers that exist), then **Data quality** and **Governance, Horizon** panels with one chip per real policy/tag/role type, then a tooling row of features used
+- **Consume, governed** column: agents (CoWork links), CoWork, the app (serverless SPCS or fallback pool, or local mode), role-scoped views, semantic view; all arrows fan from the panel's right-edge midpoint
+- Sources and Consume cards spread evenly over the panel height; add or remove whole card blocks and recompute y per the model's comment block
 - Footer strap and copyright
 - One `viewBox` SVG inside `<div class="sf-arch">` with all CSS scoped under `.sf-arch`, so the same markup can be embedded in the app
 - Only objects that actually exist appear; long lists show 4 names then `+ N more`
@@ -43,6 +43,7 @@ Run `../shared/verification.md` § 1 (file exists, non-empty, contains `<html` o
 - Every agent, semantic view, search service and policy name appears in the HTML (grep)
 - No hex color outside the palette (grep `#[0-9A-Fa-f]{6}`), no `<script`, no `http` other than the app and CoWork links
 - All CSS selectors start with `.sf-arch`
+- No `{{` left in the file (every model token filled)
 
 ## Outputs (write to `### Phase 6: Architecture diagram`)
 
