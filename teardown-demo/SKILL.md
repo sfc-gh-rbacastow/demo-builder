@@ -39,7 +39,7 @@ Show one table grouped by type: app service, agents, search services, semantic v
 
 Run `references/teardown-patterns.md` § Drop order, one statement at a time (no multi-statement batches, so one failure doesn't hide the rest), logging each statement and result. On an error, record it and continue with the remaining statements that don't depend on it.
 
-1. App service (`DROP APPLICATION SERVICE IF EXISTS`), or `snow app teardown --connection <conn>` from the app dir when it still exists locally.
+1. App service (`DROP APPLICATION SERVICE IF EXISTS`), or `snow app teardown --connection <conn>` from the app dir when it still exists locally. Then the app artifact repo `DROP ARTIFACT REPOSITORY IF EXISTS <DB>.PUBLIC.<CUSTOMER_UPPER>_APP_REPO` and `DROP STAGE IF EXISTS <DB>.PUBLIC.<CUSTOMER_UPPER>_APP_CODE` (normally already dropped by the CLI after build). These matter on BYO, where the database is kept. Older demos deployed to `USER$<login>.PUBLIC`: look there too.
 2. Agents, then Cortex Search services, then semantic views.
 3. ML objects listed in `### Phase 4` (BYO or when the database is kept).
 4. Governance: unset row access policies, unset column masking policies, unset tags from every column (find them with `POLICY_REFERENCES` / `TAG_REFERENCES_ALL_COLUMNS`), unset masking policies from tags, drop policies, tags, mapping table, GOVERNANCE schema, revoke account APPLY grants if Phase 2c granted them.

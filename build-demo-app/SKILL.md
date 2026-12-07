@@ -58,7 +58,7 @@ It prints the file count (37). The template provides Next.js 16 + React 19 + Tai
 > ```
 
 Fill every `<PLACEHOLDER>` in the copied files using values from the demo spec. See `references/react-app-patterns.md` for the full placeholder table. Key files to fill:
-- `app.yml` — `<CUSTOMER_UPPER>`, `<USERNAME>`, `<WAREHOUSE>`, `<APP_TITLE>`, `<APP_DESCRIPTION>`, `<LOGO_FILE>`
+- `app.yml` — `<CUSTOMER_UPPER>`, `<DATABASE>` (the demo DB), `<WAREHOUSE>`, `<APP_TITLE>`, `<APP_DESCRIPTION>`, `<LOGO_FILE>`
 - `app/globals.css` — `<BRAND_PRIMARY>`, `<BRAND_NAV_BG>`, `<BRAND_ACCENT>`
 - `lib/constants.ts` — `<APP_TITLE>`, `<APP_SUBTITLE>`, `<LOGO_FILE>`, brand colors in `CHART_COLORS`
 - `app/api/agent/route.ts` — `<AGENT_DB>`, `<AGENT_SCHEMA>`, `<AGENT_NAME>`
@@ -125,8 +125,11 @@ Type errors must be zero. Then build and deploy:
 cd {workdir}/app && npm run build > {workdir}/logs/build.log 2>&1; echo EXIT $? >> {workdir}/logs/build.log
 snow connection test --connection <conn>   # re-test right before deploy, in the foreground
 snow app deploy --help | grep -q -- --skip-certs-check && echo SERVERLESS_CLI_OK   # serverless pre-check
-snow app deploy --connection <conn> > {workdir}/logs/deploy.log 2>&1; echo EXIT $? >> {workdir}/logs/deploy.log
+snow app deploy --connection <conn> --role <OWNER_ROLE> > {workdir}/logs/deploy.log 2>&1; echo EXIT $? >> {workdir}/logs/deploy.log
 ```
+**App objects live in the demo DB, owned by the demo's owner role.** The template's `app.yml` deploys to `<DB>.PUBLIC`, never the user's personal `USER$<login>` database, and pins `code_stage`, `artifact_repo` and `build_job_location` there too. No pre-creation is needed: the CLI (re)creates the code stage for the upload and **drops it once the build completes**, creates the artifact repo if missing, and runs the build job in `<DB>.PUBLIC`. Log the deploy in the SQL log as a comment (`-- snow app deploy --role <OWNER_ROLE>`; creates <APP> service + <APP>_REPO in <DB>.PUBLIC).
+
+Always pass `--role <OWNER_ROLE>` (the role that built the demo, usually ACCOUNTADMIN) to `snow app deploy`, so the service and artifact repo are owned by that role, not by whatever role the connection defaults to. Do not set `execute_as_role`: on a standard database the owning role is the execution role. `code_stage` must not point at a personal database (the deploy fails). After deploy, confirm with `SHOW APPLICATION SERVICES IN SCHEMA <DB>.PUBLIC` (`owner` = owner role, `database_name` = `<DB>`) and `SHOW ARTIFACT REPOSITORIES IN SCHEMA <DB>.PUBLIC`. Verified 2026-12-04 on CLI 3.34.0 (managed compute pool).
 **Serverless pre-checks (before the first deploy).** `compute_resource` is **write-once**: it is fixed when the service is first created, and changing it later means dropping and recreating the service. So settle it before the first `snow app deploy`:
 
 1. **CLI:** `snow app deploy --help` must list `--skip-certs-check`. If it doesn't, the CLI predates serverless support (e.g. 3.28.0 lacks it): tell the user to upgrade the Snowflake CLI, or fall back.
@@ -187,7 +190,8 @@ Write `### Phase 7: Demo app` to the spec (Status, mode — hosted or `App: loca
 ### App deployment fails
 1. Check `app.yml` for YAML errors.
 2. Read the `snow app deploy` error output.
-3. The deploying role needs CREATE APPLICATION SERVICE and USAGE on the warehouse.
+3. The deploying role needs, on `<DB>.PUBLIC`: CREATE APPLICATION SERVICE, CREATE SERVICE (build job), CREATE ARTIFACT REPOSITORY, and READ/WRITE on the code stage; plus USAGE on the warehouse. ACCOUNTADMIN as DB owner has all of these.
+6. Deploy landed in `USER$<login>`: `app.yml` still has `database: USER$...` or no `database:`. Set it to the demo DB, then drop the old service and redeploy (`execute_as_role` and `compute_resource` can't be altered in place).
 4. Missing Tailwind styles usually mean `postcss.config.mjs` is absent.
 5. Run `npm run build` locally first to catch compile errors.
 

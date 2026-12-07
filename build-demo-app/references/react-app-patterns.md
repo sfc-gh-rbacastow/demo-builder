@@ -10,7 +10,7 @@ This document explains the files packed in `assets/app-template.md`, what each p
 | `<APP_SUBTITLE>` | constants, app-header | Short subtitle in the nav bar | `Supply Chain Analytics` |
 | `<APP_DESCRIPTION>` | layout, app.yml | One-line description | `AI-powered supply chain analytics for Acme Corp` |
 | `<CUSTOMER_UPPER>` | app.yml name | UPPER_CASE customer name | `ACME` |
-| `<USERNAME>` | app.yml database | Snowflake deploying user | `RBACASTOW` |
+| `<DATABASE>` | app.yml database, code_stage, artifact_repo, build_job_location | Demo database (never `USER$<login>`) | `ACME_DEMO` |
 | `<WAREHOUSE>` | app.yml query_warehouse | Query warehouse name | `ACME_WH` |
 | `<LOGO_FILE>` | constants, app.yml, public/ | Logo filename in `public/` | `acme-logo.png` |
 | `<BRAND_PRIMARY>` | globals.css, constants | Primary brand hex color | `#C8102E` |
@@ -40,7 +40,7 @@ This document explains the files packed in `assets/app-template.md`, what each p
 
 | File | Placeholders | What it does |
 |---|---|---|
-| `app.yml` | `<CUSTOMER_UPPER>`, `<USERNAME>`, `<WAREHOUSE>`, `<APP_TITLE>`, `<APP_DESCRIPTION>`, `<LOGO_FILE>` | Snowflake App Runtime deployment manifest |
+| `app.yml` | `<CUSTOMER_UPPER>`, `<DATABASE>`, `<WAREHOUSE>`, `<APP_TITLE>`, `<APP_DESCRIPTION>`, `<LOGO_FILE>` | Snowflake App Runtime deployment manifest |
 | `app/layout.tsx` | `<APP_DESCRIPTION>` | Root layout: ThemeProvider → QueryProvider → AppHeader → children |
 | `app/page.tsx` | (edit TABS array) | SPA tab container + chat FAB. Add tabs by importing a component and adding to TABS. |
 | `app/globals.css` | `<BRAND_PRIMARY>`, `<BRAND_NAV_BG>`, `<BRAND_ACCENT>` | CSS variables for both light and dark modes. The `@theme inline` block wires CSS vars to Tailwind tokens. |
@@ -228,7 +228,7 @@ The app deploys to `https://<hash>-<account>.snowflakecomputing.app`.
 4. `package.json` has `@tailwindcss/postcss`, `postcss`, and `tailwindcss`
 5. All placeholder values replaced with real values
 6. Logo file exists in `public/`
-7. `app.yml` has correct database, warehouse, and name
+7. `app.yml` has correct database (the demo DB, not `USER$`), code_stage, artifact_repo, build_job_location, warehouse, and name
 
 ### Common Issues
 

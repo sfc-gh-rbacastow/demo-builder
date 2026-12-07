@@ -397,8 +397,13 @@ export default function Home() {
 version: 2
 
 name: <CUSTOMER_UPPER>_APP
-database: USER$<USERNAME>
+database: <DATABASE>
 schema: PUBLIC
+# Keep every app object in the demo DB, owned by the deploying role (never USER$<login>).
+# The CLI creates the code stage for upload (dropped after build), the repo and the build job.
+code_stage: <DATABASE>.PUBLIC.<CUSTOMER_UPPER>_APP_CODE
+artifact_repo: <DATABASE>.PUBLIC.<CUSTOMER_UPPER>_APP_REPO
+build_job_location: <DATABASE>.PUBLIC
 query_warehouse: <WAREHOUSE>
 # Serverless by default so a forgotten demo deploy stays cheap. Write-once on first deploy:
 # build-demo-app Step 7.5 switches this to MANAGED_COMPUTE_POOL before the first deploy if the
