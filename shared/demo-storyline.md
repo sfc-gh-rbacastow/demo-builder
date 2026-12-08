@@ -12,6 +12,7 @@ Output: `{workdir}/{customer}_demo_storyline.md`. Record it under `### Phase F: 
 - **Use the domain's language, then translate it.** Name each metric the way the customer's industry does (e.g. "same-store sales", "days sales outstanding", "HCP call reach", "load factor"). The first time a term appears, add a one-line plain-English gloss in parentheses, plus why an executive in that business cares about it.
 - **Lead with business impact, not features.** Each insight follows *what happened → why it matters to them (money, risk, time, customers) → what Snowflake let us see or do*. Mention a Snowflake capability only where it carries the point.
 - **Tie it to the customer.** Link insights to the pain points and initiatives in the research brief when one exists. Never claim the synthetic data is the customer's real data. Say "in this demo dataset" where it could be misread.
+- **Snowhouse path:** the tables and metrics are the customer's own, so say so, and say plainly the rows are synthetic. Add a short **What this demo reflects** section after the business context: "Built from your <N> most-run query patterns over <window> across <tools>; table and metric names are yours, every row is synthetic." Map each insight to the report family it came from (`## Snowhouse context` → usage shape). Never include the deployment, account id, locator, organization name, user counts by person, or any mined SQL. Run the leak check in `snowhouse-context/references/context-contract.md` § Leak check before the final summary.
 - **Keep it short enough to read on the way to the meeting:** about 1-2 pages.
 
 ## Step 1: Gather the facts
@@ -36,6 +37,10 @@ Use this structure in `{customer}_demo_storyline.md`:
 - What {Company} does and how it makes money, in 2-3 bullets
 - The 3-5 metrics this business runs on, each with a plain-English gloss and why leadership watches it
 - The pain points / initiatives from research that this demo speaks to
+
+## What this demo reflects (Snowhouse path only)
+- Built from your {N} most-run query patterns over {window} across {tools}; table and metric names are yours, every row is synthetic
+- Report families mirrored: {family → app tab / agent question}, ...
 
 ## What the data shows
 For each insight (3-4, strongest first):

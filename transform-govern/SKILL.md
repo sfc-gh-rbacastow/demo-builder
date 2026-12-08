@@ -48,6 +48,8 @@ GOLD layer should produce:
 - **Fact tables**: FACT_SALES, FACT_ORDERS, FACT_INVENTORY, etc. with computed metrics (margins, net revenue, etc.)
 - **Aggregate tables**: Weekly/monthly rollups if useful for the semantic view
 
+Snowhouse path: GOLD keeps the customer's real table and column names mirrored in RAW (`generate-data/SKILL.md` § Step 2.2), not DIM_/FACT_ names.
+
 ### Step 3.3: Test GOLD layer (always runs)
 
 **Load** `../shared/data-testing.md`. The GOLD layer is what the semantic view and agent will query. If the data is wrong here, the entire demo breaks.

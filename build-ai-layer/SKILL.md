@@ -4,7 +4,7 @@ description: "Child of demo-builder (Phase 5). Runs standalone given a demo spec
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Intake` (Cortex Search, role-scoped agent, search doc types), `## Environment`, `## Personas & questions`, `## Plan`, and either `### Phase 3: Transform & govern` (scratch; plus `### Phase 4: ML` if ticked) or `### Phase 0: BYO introspection` (BYO).
+Requires: spec `## Intake` (Cortex Search, role-scoped agent, search doc types), `## Environment`, `## Personas & questions`, `## Plan`, and either `### Phase 3: Transform & govern` (scratch and Snowhouse; plus `### Phase 4: ML` if ticked) or `### Phase 0: BYO introspection` (BYO). Snowhouse path: also `{workdir}/snowhouse/harvested_context.json`.
 Produces: semantic view, Cortex Search service (if ticked), general + role-scoped agents, granted to `{DB}_ANALYST` and `{DB}_ENGINEER` when Standard RBAC ran. Writes `### Phase 5: AI layer` and appends `-- Phase 5` SQL to the log.
 Standalone: point me at a demo spec .md. Everything comes from the spec; nothing is taken from the conversation. Standalone without `## Plan`: draft one in demo-builder's Step 1.5 format and get it approved once before Step 5.1b.
 
@@ -43,6 +43,13 @@ The plan in `## Plan` was approved at demo-builder Step 1.5 and fixes the semant
    - Relationships to declare (from PK/FK constraints)
    - 4-6 sample VQRs
 4. Draft the agents in the same pass (see Step 5.3a for what each agent needs).
+
+**Snowhouse path:** build from `{workdir}/snowhouse/harvested_context.json` so the semantic view speaks the customer's language:
+- **Metrics:** one per `metrics` entry, named after the BI alias (snake_case), with the alias text and close variants as synonyms; `additivity` drives `NON ADDITIVE BY`.
+- **Computed dimensions:** each `computed_dimensions` CASE becomes a dimension expression.
+- **Default filters:** each `common_filters` entry with `use: ai_sql_generation default` goes into the AI SQL generation instructions ("Unless asked otherwise, filter X = v").
+- **VQRs:** the plan's sample questions come from `eval_queries`. For each, rewrite the mined pattern (`mined_patterns.sql`, keyed by `source_qph`) against the demo tables: same measures, group-bys and filter shape, demo table names, no literals the synthetic data lacks. Run it against GOLD; it must return rows before it becomes a VQR. Never copy mined SQL verbatim into the semantic view.
+- **Time:** `time.default_grain` is the default grain in the AI instructions.
 
 If the semantic view or an agent fails to compile, fix it under the normal retry rules and record the change as a deviation. Never stop to ask.
 

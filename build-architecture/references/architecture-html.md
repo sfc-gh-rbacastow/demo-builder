@@ -42,6 +42,7 @@ Three columns plus an Ingest card, then a footer strap. No build bar. Canvas `vi
 - Source of truth:
   - **From scratch:** spec `Key source systems` from research. Add a muted caption under the column: `Simulated — synthetic data shaped to these systems`.
   - **BYO:** spec `Source databases`, one card per database, description = schema count or main schemas. No "simulated" caption.
+  - **Snowhouse:** one card per BI tool in `## Snowhouse context` (largest share first) plus one card for the main source schema(s) of the mirrored tables; description = what it feeds (e.g. "Workbooks, 61% of queries"). Caption: `Mirrored: your table names, synthetic rows`. Never show the deployment, account id or account locator.
 - Merge extra systems into a final `+ N more` card instead of exceeding 7.
 
 ### 3. INGEST column

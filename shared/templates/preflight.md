@@ -56,6 +56,19 @@ Check whether `web_search` is available. If not:
 - Research phase falls back to `web_fetch` with known URLs: `{company}.com/about`, `/partnerships`, `/newsroom`, Wikipedia, careers page; plus Seismic and Snowflake docs search
 - Brand color extraction uses `web_fetch` only
 
+### 6. Snowhouse access (only on the Snowhouse path)
+
+Skip on scratch and BYO and record `Snowhouse: skipped`. On the Snowhouse path (local runtime only):
+
+1. Run `snowhouse-context/references/mining-queries.md` § 0 **in the foreground** with `snow sql -c snowhouse -f <file>` (the connection name defaults to `snowhouse`; ask once if `connections.toml` has none). Never through `sql_execute` and never by switching the active connection.
+2. **Pass:** the account is the Snowhouse account and the `JOB_CREDITS_EXTENDED` probe returns a row. Record the role and warehouse.
+3. **Fail, within STOP 1:**
+   - sign-in needed (browser login, expired token): ask the user to run `! snow sql -c snowhouse -q "select 1"` once, then re-test;
+   - privilege error: the role can't read Snowhouse analytics; the user needs a role with that access (and a warehouse);
+   - either way, offer to switch the path to Bring your own data or Build from scratch instead.
+
+   Do not start Phase 0S until the probe passes.
+
 ## Output
 
 Add to spec `## Environment`:
@@ -66,6 +79,7 @@ Add to spec `## Environment`:
   - Node: v<X> | unavailable
   - Browser: available | unavailable
   - Web search: available | unavailable
+  - Snowhouse: pass (role <ROLE>, warehouse <WH>) | fail (<reason>) | skipped (not Snowhouse path)
 ```
 
 If any critical check fails (role insufficient, no way to run SQL), stop and tell the user. Non-critical failures (no browser, no web search) get fallbacks and continue.

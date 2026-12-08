@@ -17,8 +17,10 @@ Rules:
 ## Intake
 - Speed run: off | on
 - Company: {Company}
-- Path: scratch | byo
+- Path: scratch | byo | snowhouse
 - Source databases (BYO): {DB1, DB2} | n/a
+- Salesforce account (Snowhouse): {name} | n/a
+- Focus terms (Snowhouse): {terms} | none
 - Focus / use case: {division or narrative}
 - Data size: small | medium | large | {rows}
 - History: {3} years
@@ -57,6 +59,7 @@ Rules:
   - Node: v{X} | unavailable
   - Browser: available | unavailable
   - Web search: available | unavailable
+  - Snowhouse (Snowhouse path only): pass | fail | skipped
 
 ## Branding
 - Colors: {#hex, #hex} | pending-research
@@ -96,6 +99,9 @@ Deliberate patterns baked into the generated data. Each signal has a table/colum
 |---|---|---|---|
 | {e.g. Competitor launch eroding region X} | {FACT.REGION + PRODUCT} | {multiplier or filter} | {Region X share drops from Y% to Z%} |
 
+## Snowhouse context
+Snowhouse path only (written by Phase 0S; format in `snowhouse-context/references/context-contract.md`). Summary of the customer's mined query patterns: target account (local only), window, BI tools, kept tables with real names, relationships, metrics, filters, usage shape, top questions, file pointers. No SQL text. `n/a` on scratch and BYO.
+
 ## Phase outputs
 
 ### Phase 0: BYO introspection
@@ -103,6 +109,8 @@ Deliberate patterns baked into the generated data. Each signal has a table/colum
 - Objects: ...
 - Files: ...
 - Notes: table classification, FK graph, existing semantic views
+
+### Phase 0S: Snowhouse context (Snowhouse path only)
 
 ### Phase 1: Research & discovery
 ### Phase 2: Data generation
