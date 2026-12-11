@@ -60,7 +60,7 @@ Check whether `web_search` is available. If not:
 
 Skip on scratch and BYO and record `Snowhouse: skipped`. On the Snowhouse path (local runtime only):
 
-1. Run `snowhouse-context/references/mining-queries.md` § 0 **in the foreground** with `snow sql -c snowhouse -f <file>` (the connection name defaults to `snowhouse`; ask once if `connections.toml` has none). Never through `sql_execute` and never by switching the active connection.
+1. Run `snow --version`. If the snow CLI is missing, the path is unavailable: say so and offer Bring your own data or Build from scratch. Then confirm the `snowhouse` connection exists in `connections.toml`; if it doesn't, the path is unavailable on the same terms. Run `snowhouse-context/references/mining-queries.md` § 0 **in the foreground** with `snow sql -c snowhouse -f <file>` (the connection name defaults to `snowhouse`; ask once if `connections.toml` has none). Never through `sql_execute` and never by switching the active connection.
 2. **Pass:** the account is the Snowhouse account and the `JOB_CREDITS_EXTENDED` probe returns a row. Record the role and warehouse.
 3. **Fail, within STOP 1:**
    - sign-in needed (browser login, expired token): ask the user to run `! snow sql -c snowhouse -q "select 1"` once, then re-test;
