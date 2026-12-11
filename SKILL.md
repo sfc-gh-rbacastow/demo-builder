@@ -61,7 +61,7 @@ Skip anything already answered in the user's first message. If the user says "de
 **Speed run question** — its own `ask_user_question` call, before any form (a form can't change its options from an answer in the same call): Off — full build with tests [default] | On — fastest build, skips most tests and checks (see § Speed run). Skip it if the first message already settled it.
 
 **Speed run on → speed-run form** — one call instead of (a) and (b):
-1. **Path:** Build from scratch [default] | Bring your own data | Existing customer (Snowhouse); BYO also asks for the database name(s), Snowhouse for the Salesforce account name and optional focus terms (see § Snowhouse path)
+1. **Path:** Build from scratch [default] | Bring your own data | Existing customer (Snowhouse, needs the snowhouse connection and snow CLI); BYO also asks for the database name(s), Snowhouse for the Salesforce account name and optional focus terms (see § Snowhouse path)
 2. **Build components** (multiSelect): [x] Company research · [ ] Cortex Search · [ ] Architecture diagrams · [ ] React app
 3. **Data & governance** (multiSelect): [ ] Standard RBAC
 4. **Focus** (only if the company has multiple business units): default = primary division
@@ -71,7 +71,7 @@ Not offered under speed run, and recorded as off in the spec: Role-scoped agent,
 **Speed run off → normal form:**
 
 **(a) Main form** — one `ask_user_question` call with up to 4 questions:
-1. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named] | Existing customer (Snowhouse) [default if the user mentions Snowhouse or the customer's query patterns]; BYO also asks for the database name(s), Snowhouse for the Salesforce account name and optional focus terms (see § Snowhouse path)
+1. **Path:** Build from scratch [default if a company is named] | Bring your own data [default if a database is named] | Existing customer (Snowhouse; needs the snowhouse connection and snow CLI) [default if the user mentions Snowhouse or the customer's query patterns]; BYO also asks for the database name(s), Snowhouse for the Salesforce account name and optional focus terms (see § Snowhouse path)
 2. **Build components** (multiSelect; [x] = default ON): [x] Company research · [ ] Cortex Search · [x] Role-scoped agent (1) · [x] Architecture diagrams · [x] React app
 3. **Data & governance** (multiSelect; [x] = default ON): [x] Standard RBAC · [x] Governance (tags, masking, row access; requires RBAC) · [ ] Full data pipeline (RAW → SILVER → GOLD via Dynamic Tables) · [ ] ML pipeline · [x] Full data-test suite (untick for core)
 4. **Focus** (only if the company has multiple business units): default = primary division
@@ -101,7 +101,7 @@ BYO: run `shared/byo-introspection.md`, then Phase 2b (if Standard RBAC), then P
 
 For an existing Snowflake customer, when the SE has Snowhouse access. Only metadata and query shapes come from Snowhouse; every row in the demo is synthetic.
 
-- **Local runtime only.** Snowhouse is reached through `snow sql -c snowhouse` on the SE's machine. When `Runtime: snowflake`, don't offer the path; if asked for, say why and offer scratch.
+- **Requirements:** a named `snowhouse` connection in the SE's `connections.toml`, the `snow` CLI installed, and `Runtime: local`. Snowhouse is read-only for this path: it only serves mining (`snow sql -c snowhouse`). Every object is built on the demo connection (the scratch build's role and warehouse), never on Snowhouse. When `Runtime: snowflake`, or when either requirement is missing, don't offer the path; say why and offer scratch or BYO.
 - **Intake inputs:** the Salesforce account name (required) and optional focus terms (table or subject words that narrow the mining, e.g. a business unit). Company = the Salesforce account's company. Data size, history and source systems follow the mined context, not the defaults.
 - **Access (preflight check 6, within STOP 1):** if the `snowhouse` connection or its role fails, show the reason and offer: sign in once and retry, or switch to Bring your own data or Build from scratch.
 - **Account pick (within STOP 1):** Phase 0S Step 0S.1 resolves the customer's Snowflake accounts and asks which one to mine and which BI tools to include. That question is part of STOP 1, not an extra stop.
