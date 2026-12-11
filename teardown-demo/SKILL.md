@@ -24,7 +24,7 @@ Runs only when the user asks. It is never part of a build run and never runs aut
 ## Step T.1: Locate the demo
 
 1. Find the spec: a path the user gave, else `{workdir}/*_demo_spec.md`. If several demos match the user's words, ask once which one. On `Runtime: snowflake`, `GET @<DB>.PUBLIC.ARTIFACTS/spec/` and `/sql/` first, because the stage is about to be dropped.
-2. Read `Path` (scratch | BYO), `## Environment` (database, schemas, warehouse, owner role, artifact stage), `## App` (mode, service, compute), and each `### Phase N` Objects line.
+2. Read `Path` (scratch | BYO | snowhouse), `## Environment` (database, schemas, warehouse, owner role, artifact stage), `## App` (mode, service, compute), and each `### Phase N` Objects line. A Snowhouse build is torn down exactly like scratch: it created nothing in Snowhouse.
 3. Load `{customer}_demo_teardown.sql` if it exists. Cross-check it against the spec: every object in the spec must appear in a DROP, and every DROP must name an object in the spec or setup SQL. Add missing DROPs (always the app service if `## App` Mode is hosted; older runbooks lack it). Remove any DROP that fails the ownership rule and say so.
 
 ## Step T.2: Inventory what still exists
@@ -49,7 +49,7 @@ Run `references/teardown-patterns.md` § Drop order, one statement at a time (no
 
 ## Step T.5: Verify and report
 
-Re-run the inventory. Expected: every `drop` row is now gone. Report three lists: dropped, already gone, **leftovers** (still present, with the error that blocked it and the fix, e.g. a policy still attached or missing privilege). Local files in `{workdir}` are not deleted; list them and leave them to the user.
+Re-run the inventory. Expected: every `drop` row is now gone. Report three lists: dropped, already gone, **leftovers** (still present, with the error that blocked it and the fix, e.g. a policy still attached or missing privilege). Local files in `{workdir}` are not deleted; list them and leave them to the user. On a Snowhouse build, name `{workdir}/snowhouse/` separately: it holds the customer's mined query patterns and schemas, so suggest deleting it once the demo is done.
 
 Write `### Phase T: Teardown` to the spec (Status `done` | `partial`, Objects dropped, Leftovers, Notes with timestamp from `SELECT CURRENT_TIMESTAMP()::VARCHAR`). If the stage was dropped, the spec on disk is the only copy; say so.
 

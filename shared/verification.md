@@ -105,6 +105,16 @@ Do not retry more than once. Do not silently continue past a failed verification
 
 The final summary must state which rung of the app verification ladder (`build-demo-app/SKILL.md` § Step 7.6) was reached. Never claim the app works without verifying at least rung 3 (agent smoke test). If the browser is unavailable, say so and ask the user to confirm.
 
+### 7b. Snowhouse privacy (Snowhouse path only)
+
+After Phase 0S and again at final assembly:
+- `{workdir}/snowhouse/` exists only locally: `LIST @<DB>.PUBLIC.ARTIFACTS` shows no `snowhouse/` path and no `mined_patterns` or `harvested_context` file.
+- No raw identities: `grep -rnE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}' {workdir}/snowhouse/` returns nothing.
+- Customer-facing outputs pass the leak check in `snowhouse-context/references/context-contract.md` § Leak check (no deployment, account id, locator, org name, Salesforce id, email or hashed user key).
+- The spec's `## Snowhouse context` contains no SQL text.
+
+A failure here blocks the final summary until fixed.
+
 ### 7a. Demo storyline (Phase F)
 
 `{customer}_demo_storyline.md` exists and has the one-line story, at least 2 insights with numbers, and a demo flow. When React app is ON and Phase 7 passed, it also has an App clickthrough section. Every number in it must come from a query logged under `-- Phase F` in the SQL log. A failure here is reported in the final summary but never blocks it.

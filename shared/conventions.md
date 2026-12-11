@@ -35,6 +35,8 @@ If the platform is `linux` but the working directory is NOT under `/workspace` a
 
 Set `Runtime: local | snowflake` in `## Environment` of the demo spec.
 
+**Snowhouse path needs `local`.** It reaches Snowhouse through `snow sql -c snowhouse` on the SE's machine, which hosted runtimes can't do. On `snowflake`, don't offer the Snowhouse path at intake.
+
 ## Artifact stage (all runtimes)
 
 The ARTIFACTS stage is created on **every runtime** because file-first execution (see `execution-rules.md`) uses it to run large SQL via `EXECUTE IMMEDIATE FROM`. On hosted runtimes it also provides persistent artifact storage.

@@ -23,6 +23,8 @@ SE pre-engagement research skill. Given a company name, build a comprehensive pr
 
 When invoked by `demo-builder` (or given a demo spec), skip the Step 1 prompt and the Stopping Points: do not ask the user anything. Read the company from the spec, run the research, write the brief to `{workdir}/research-{company}.md`, run the Discovery steps below, then update the spec. Return the file path when done.
 
+**Snowhouse path (light pass):** the customer is already a Snowflake customer and `## Snowhouse context` already shows their data and BI tools. Research only the company (what it does, how it makes money, industry and pain points), 3 personas, and brand colors and logo. Skip tech-stack and source-system discovery and job-posting searches; take source systems and tools from `## Snowhouse context`. Never put Snowhouse account identifiers in the brief.
+
 ### Step 1: Get Company Name
 
 If the user hasn't already provided a company name, ask for one. Accept a company name, URL, or ticker symbol.

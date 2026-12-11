@@ -4,7 +4,7 @@ description: "Child of demo-builder (Phase 2). Create the demo database, schemas
 parent_skill: demo-builder
 ---
 
-Requires: spec `## Intake` (pipeline flag, ML, data_size, history, focus, key source systems), `## Environment`, `## Plan` (tables, key columns, and the questions the data must answer).
+Requires: spec `## Intake` (pipeline flag, ML, data_size, history, focus, key source systems), `## Environment`, `## Plan` (tables, key columns, and the questions the data must answer). Snowhouse path: also `## Snowhouse context` and `{workdir}/snowhouse/harvested_context.json`.
 Produces: pipeline OFF: GOLD + ANALYTICS schemas with `GOLD.DIM_` / `FACT_` tables loaded. Pipeline ON: RAW + SILVER schemas with `RAW.<SOURCE>_` tables loaded and RAW test results; no GOLD objects. Writes `### Phase 2: Data generation` and appends `-- Phase 2` SQL to the log.
 Standalone: point me at a demo spec .md.
 
@@ -56,7 +56,16 @@ These columns are generated alongside the standard columns in Steps 2.2-2.3 — 
 
 **Pipeline path (Full data pipeline ON):** design source-shaped RAW tables, named `RAW.<SOURCE_NAME>_<TABLE_NAME>` (e.g. `RAW.NETSUITE_CUSTOMERS`, `RAW.SALESFORCE_OPPORTUNITIES`), mirroring what each source system in the spec (Intake key source systems, or the Phase 1 research brief) would produce. SILVER and GOLD are built from them in transform-govern Steps 3.1-3.2. **Do not create any GOLD or SILVER table on this path.**
 
-On either path, use web search to find:
+**Snowhouse path (mirror the customer's tables):** the tables come from `harvested_context.json` → `tables`, not from the DIM_/FACT_ naming rule.
+- **Names:** keep each table's real name and every column's real name and type (map Snowhouse type aliases: `TEXT` → `VARCHAR`, `REAL` → `FLOAT`, `TIMESTAMP` → `TIMESTAMP_NTZ`). Pipeline OFF: create them in `GOLD` (`GOLD.<REAL_TABLE>`). Pipeline ON: create the same names in `RAW` and let 3.1-3.2 rebuild them in SILVER and GOLD. Put the source `DB.SCHEMA.TABLE` in each table's `COMMENT` as `mirrors <SCHEMA>.<TABLE> (synthetic rows)`, without the database name if it identifies the account.
+- **Columns:** create every mined column. Columns no mined query uses may be filled with simple plausible values (NULL ratio from `nullable`). Add a column only when a plan question needs it; record each addition as a deviation.
+- **Keys:** declare PK/FK from `relationships` (both `mined` and `inferred`).
+- **Values:** categorical columns draw from `sample_values` (the literals the customer filters on), plus a few plausible extras so filters return non-empty, non-total results. Date columns span the history ending today. Fact volumes follow `usage_weight` order (the busiest fact gets the most rows) within the data-size table.
+- **Common filters must bite:** for each `common_filters` entry, generate the data so the filtered set is a realistic share (e.g. 60-85% `ACTIVE`), never 0% or 100%.
+- **Story signals:** seed 3-4 from the heaviest dimensions and `common_filters` (for example, the region or product line the customer filters on most shows a trend worth explaining). Write them to `## Story signals` as usual.
+- **No real rows exist anywhere in this build.** Never query Snowhouse or the customer's account for data values.
+
+On either path, use web search to find (Snowhouse path: only for values the mined `sample_values` don't cover):
 - Real product names, SKUs, brands for the customer
 - Real customer/retailer names in their industry
 - Real vendor/supplier names
